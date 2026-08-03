@@ -4,9 +4,10 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { getDaysInMonth } from "date-fns";
 import { runScheduleOcr } from "@/lib/ocr/parse-calendar";
 import { SCHEDULE_COLOR_LEGEND } from "@/lib/ocr/color-map";
-import { bulkUpsertShiftsAction } from "@/lib/actions";
+import { replaceMonthShiftsAction } from "@/lib/actions";
 import type { ParsedOcrDay, ShiftType } from "@/lib/types";
 
 export function OcrUploadClient({
@@ -27,29 +28,46 @@ export function OcrUploadClient({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const [info, setInfo] = useState<string | null>(null);
+
   const typeByKey = useMemo(() => {
     const map = new Map<string, ShiftType>();
     for (const t of shiftTypes) map.set(t.key, t);
     return map;
   }, [shiftTypes]);
 
+  const skippedCount = useMemo(() => {
+    const monthLen = getDaysInMonth(new Date(year, month, 1));
+    return Math.max(0, monthLen - days.length);
+  }, [year, month, days.length]);
+
   async function runOcr() {
     if (!file) return;
     setRunning(true);
     setError(null);
+    setInfo(null);
     setProgress(0);
+    setDays([]);
     try {
       const parsed = await runScheduleOcr(file, year, month, setProgress);
+      setDays(parsed);
+      const monthLen = getDaysInMonth(new Date(year, month, 1));
+      const skipped = monthLen - parsed.length;
       if (parsed.length === 0) {
         setError(
-          "Couldn't find a calendar grid. Try a clearer monthly screenshot, or enter days manually.",
+          "No purple, green, or blue days found. Check the month/year, or try a clearer screenshot.",
+        );
+      } else if (skipped > 0) {
+        setInfo(
+          `Left out ${skipped} day${skipped === 1 ? "" : "s"} with unrecognized or empty colors — they won’t be saved.`,
         );
       }
-      setDays(parsed);
     } catch (err) {
       setError(err instanceof Error ? err.message : "OCR failed");
+      setDays([]);
     } finally {
       setRunning(false);
+      setProgress(1);
     }
   }
 
@@ -58,7 +76,7 @@ export function OcrUploadClient({
     setError(null);
     try {
       const rows = days
-        .filter((d) => d.shiftKey)
+        .filter((d) => d.shiftKey && d.shiftKey !== "off")
         .map((d) => {
           const type = typeByKey.get(d.shiftKey!) ?? typeByKey.get("custom");
           if (!type) return null;
@@ -67,15 +85,14 @@ export function OcrUploadClient({
             shift_type_id: type.id,
             start_time: type.is_off ? null : d.startTime ?? type.default_start,
             end_time: type.is_off ? null : d.endTime ?? type.default_end,
-            note: d.rawText !== "(empty)" ? `OCR: ${d.rawText}` : null,
+            note: d.rawText.startsWith("color:") ? `OCR: ${d.rawText}` : null,
           };
         })
         .filter(
           (row): row is NonNullable<typeof row> => row !== null,
         );
 
-      if (rows.length === 0) throw new Error("Nothing to save");
-      await bulkUpsertShiftsAction(rows);
+      await replaceMonthShiftsAction(year, month, rows);
       router.push("/schedule");
       router.refresh();
     } catch (err) {
@@ -96,7 +113,7 @@ export function OcrUploadClient({
           Screenshot upload
         </h1>
         <p style={{ margin: "0.4rem 0 0", color: "var(--ink-muted)" }}>
-          Reads cell colors + text (no AI). Review before saving.
+          Only purple, green, and blue days are kept. Other colors are left out. Saving replaces that month.
         </p>
       </header>
 
@@ -111,7 +128,7 @@ export function OcrUploadClient({
         }}
       >
         <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)", width: "100%" }}>
-          Color legend
+          Color chips: purple = nights, green = vacation, blue = day. Red is left out.
         </span>
         {SCHEDULE_COLOR_LEGEND.map((item) => (
           <span key={item.family} className="chip">
@@ -176,10 +193,17 @@ export function OcrUploadClient({
       </div>
 
       {error && <p style={{ color: "var(--danger)", margin: 0 }}>{error}</p>}
+      {info && <p style={{ color: "var(--teal)", margin: 0 }}>{info}</p>}
 
       {days.length > 0 && (
         <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
-          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Review detected days</h2>
+          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>
+            Review detected days{" "}
+            <span style={{ color: "var(--ink-muted)", fontWeight: 500, fontSize: "0.9rem" }}>
+              ({days.length} kept
+              {skippedCount > 0 ? ` · ${skippedCount} left out` : ""})
+            </span>
+          </h2>
           <div style={{ display: "grid", gap: "0.55rem", maxHeight: "46vh", overflow: "auto" }}>
             {days.map((d, idx) => {
               const type = typeByKey.get(d.shiftKey ?? "off");
@@ -220,7 +244,9 @@ export function OcrUploadClient({
             })}
           </div>
           <button type="button" className="btn btn-primary" disabled={saving} onClick={saveAll}>
-            {saving ? "Saving…" : `Save ${days.length} days`}
+            {saving
+              ? "Saving…"
+              : `Replace ${new Date(year, month, 1).toLocaleString("en", { month: "long", year: "numeric" })} (${days.length} days)`}
           </button>
         </div>
       )}

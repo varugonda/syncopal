@@ -1,7 +1,8 @@
 "use server";
 
 import { hash } from "bcryptjs";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gte, lte } from "drizzle-orm";
+import { endOfMonth, format, startOfMonth } from "date-fns";
 import { AuthError } from "next-auth";
 import { revalidatePath } from "next/cache";
 import { signIn, signOut } from "@/lib/auth";
@@ -132,6 +133,51 @@ export async function deleteShiftAction(shiftId: string) {
   revalidatePath("/schedule");
   revalidatePath("/home");
   return { ok: true as const };
+}
+
+export async function replaceMonthShiftsAction(
+  year: number,
+  monthIndex: number,
+  rows: {
+    date: string;
+    shift_type_id: string;
+    start_time: string | null;
+    end_time: string | null;
+    note: string | null;
+  }[],
+) {
+  const userId = await requireUserId();
+  const monthStart = new Date(year, monthIndex, 1);
+  const from = format(startOfMonth(monthStart), "yyyy-MM-dd");
+  const to = format(endOfMonth(monthStart), "yyyy-MM-dd");
+
+  // Full replace for this month so a re-upload overwrites prior entries
+  await db
+    .delete(shifts)
+    .where(
+      and(
+        eq(shifts.userId, userId),
+        gte(shifts.date, from),
+        lte(shifts.date, to),
+      ),
+    );
+
+  for (const row of rows) {
+    await db.insert(shifts).values({
+      userId,
+      date: row.date,
+      shiftTypeId: row.shift_type_id,
+      startTime: row.start_time,
+      endTime: row.end_time,
+      note: row.note,
+      updatedAt: new Date(),
+    });
+  }
+
+  revalidatePath("/schedule");
+  revalidatePath("/home");
+  revalidatePath("/compare");
+  return { ok: true as const, replacedFrom: from, replacedTo: to, count: rows.length };
 }
 
 export async function bulkUpsertShiftsAction(
