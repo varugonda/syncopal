@@ -11,14 +11,11 @@ import {
   signOutAction,
   updateProfileAction,
 } from "@/lib/actions";
+import { TimeInput } from "@/components/TimeInput";
 import type { Profile, ScheduleShare, ShiftType } from "@/lib/types";
 
 type FriendOpt = { id: string; display_name: string };
 type TimePref = { default_start: string | null; default_end: string | null };
-
-function toTimeInput(value: string | null | undefined) {
-  return value?.slice(0, 5) ?? "";
-}
 
 export function ProfileClient({
   profile: initial,
@@ -300,7 +297,12 @@ export function ProfileClient({
             textAlign: "left",
           }}
         >
-          <h2 style={{ margin: 0, fontSize: "1rem" }}>Shift colors</h2>
+          <div>
+            <h2 style={{ margin: 0, fontSize: "1rem" }}>Screenshot color recognition</h2>
+            <p style={{ margin: "0.35rem 0 0", color: "var(--ink-muted)", fontSize: "0.9rem" }}>
+              Match each shift type to the chip color on your schedule screenshots so uploads classify days correctly.
+            </p>
+          </div>
           <ChevronDown
             size={20}
             style={{
@@ -393,19 +395,15 @@ export function ProfileClient({
                   >
                     {t.label}
                   </span>
-                  <input
-                    className="time-input"
-                    type="time"
+                  <TimeInput
                     aria-label={`${t.label} start`}
-                    value={toTimeInput(times[t.id]?.default_start)}
-                    onChange={(e) => setTimeField(t.id, "default_start", e.target.value)}
+                    value={times[t.id]?.default_start ?? ""}
+                    onChange={(value) => setTimeField(t.id, "default_start", value)}
                   />
-                  <input
-                    className="time-input"
-                    type="time"
+                  <TimeInput
                     aria-label={`${t.label} end`}
-                    value={toTimeInput(times[t.id]?.default_end)}
-                    onChange={(e) => setTimeField(t.id, "default_end", e.target.value)}
+                    value={times[t.id]?.default_end ?? ""}
+                    onChange={(value) => setTimeField(t.id, "default_end", value)}
                   />
                 </div>
               ))}

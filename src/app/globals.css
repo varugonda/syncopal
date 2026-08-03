@@ -157,18 +157,7 @@ textarea {
   outline: none;
 }
 
-.field input[type="time"] {
-  padding: 0.75rem 0.55rem;
-  /* iOS/Android time pickers have a large intrinsic width */
-  box-sizing: border-box;
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.field input[type="time"]::-webkit-calendar-picker-indicator {
-  margin-left: 0;
-}
-
+.field input[type="time"],
 .time-input {
   width: 100%;
   max-width: 100%;
@@ -177,11 +166,17 @@ textarea {
   border: 1px solid var(--line);
   background: rgba(0, 0, 0, 0.25);
   color: var(--ink);
-  padding: 0.65rem 0.4rem;
+  padding: 0.7rem 0.5rem;
   outline: none;
   box-sizing: border-box;
-  -webkit-appearance: none;
-  appearance: none;
+  /* Keep native appearance so mobile shows the scroll-wheel picker */
+  color-scheme: dark;
+}
+
+.field input[type="time"]:focus,
+.time-input:focus {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px rgba(46, 196, 182, 0.2);
 }
 
 .field input:focus,

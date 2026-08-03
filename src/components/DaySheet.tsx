@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { TimeInput } from "@/components/TimeInput";
 import type { Shift, ShiftType } from "@/lib/types";
 
 type Props = {
@@ -122,20 +123,20 @@ export function DaySheet({
             >
               <div className="field">
                 <label htmlFor="start">Start</label>
-                <input
+                <TimeInput
                   id="start"
-                  type="time"
+                  aria-label="Start"
                   value={start}
-                  onChange={(e) => setStart(e.target.value)}
+                  onChange={setStart}
                 />
               </div>
               <div className="field">
                 <label htmlFor="end">End</label>
-                <input
+                <TimeInput
                   id="end"
-                  type="time"
+                  aria-label="End"
                   value={end}
-                  onChange={(e) => setEnd(e.target.value)}
+                  onChange={setEnd}
                 />
               </div>
             </div>
