@@ -335,6 +335,7 @@ export async function updateProfileAction(input: {
   hospital: string | null;
   unit: string | null;
   default_share_granularity: "full" | "busy_free";
+  default_shift_type_id: string | null;
 }) {
   const userId = await requireUserId();
   await db
@@ -344,11 +345,13 @@ export async function updateProfileAction(input: {
       hospital: input.hospital,
       unit: input.unit,
       defaultShareGranularity: input.default_share_granularity,
+      defaultShiftTypeId: input.default_shift_type_id,
       updatedAt: new Date(),
     })
     .where(eq(users.id, userId));
   revalidatePath("/profile");
   revalidatePath("/home");
+  revalidatePath("/schedule");
   return { ok: true as const };
 }
 

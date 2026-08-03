@@ -26,6 +26,7 @@ export const users = pgTable("users", {
   defaultShareGranularity: text("default_share_granularity")
     .notNull()
     .default("full"),
+  defaultShiftTypeId: uuid("default_shift_type_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

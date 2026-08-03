@@ -24,10 +24,12 @@ export function ScheduleClient({
   initialShifts,
   shiftTypes,
   userId,
+  defaultShiftTypeId,
 }: {
   initialShifts: Shift[];
   shiftTypes: ShiftType[];
   userId: string;
+  defaultShiftTypeId?: string | null;
 }) {
   const [month, setMonth] = useState(new Date());
   const [view, setView] = useState<"month" | "week">("month");
@@ -134,6 +136,7 @@ export function ScheduleClient({
         date={selected ?? ""}
         shift={current}
         shiftTypes={shiftTypes}
+        defaultShiftTypeId={defaultShiftTypeId}
         onClose={() => setSheetOpen(false)}
         onSave={async (payload) => {
           if (!selected) return;

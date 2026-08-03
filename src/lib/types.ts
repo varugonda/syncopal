@@ -10,6 +10,7 @@ export type Profile = {
   invite_code: string;
   push_subscription: PushSubscriptionJSON | null;
   default_share_granularity: Exclude<ShareGranularity, "hidden">;
+  default_shift_type_id: string | null;
   email?: string;
 };
 

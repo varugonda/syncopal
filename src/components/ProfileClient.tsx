@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, LogOut, Smartphone } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Smartphone } from "lucide-react";
 import {
   saveColorPrefAction,
   savePushSubscriptionAction,
@@ -49,6 +49,8 @@ export function ProfileClient({
   });
   const [saving, setSaving] = useState(false);
   const [savingTimes, setSavingTimes] = useState(false);
+  const [colorsOpen, setColorsOpen] = useState(false);
+  const [timesOpen, setTimesOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<{
     prompt: () => Promise<void>;
@@ -72,6 +74,7 @@ export function ProfileClient({
       hospital: profile.hospital,
       unit: profile.unit,
       default_share_granularity: profile.default_share_granularity,
+      default_shift_type_id: profile.default_shift_type_id,
     });
     setSaving(false);
     setMessage("Profile saved");
@@ -172,7 +175,7 @@ export function ProfileClient({
           Profile
         </h1>
         <p style={{ margin: "0.35rem 0 0", color: "var(--ink-muted)" }}>
-          Privacy, colors, default times, install & notifications.
+          Privacy, defaults, install & notifications.
         </p>
       </header>
 
@@ -217,6 +220,34 @@ export function ProfileClient({
             <option value="busy_free">Busy / free only</option>
           </select>
         </div>
+        <div className="field">
+          <label htmlFor="default-shift-type">Default shift type</label>
+          <select
+            id="default-shift-type"
+            value={
+              profile.default_shift_type_id ??
+              shiftTypes.find((t) => t.key === "day")?.id ??
+              ""
+            }
+            onChange={(e) =>
+              setProfile({
+                ...profile,
+                default_shift_type_id: e.target.value || null,
+              })
+            }
+          >
+            {shiftTypes
+              .filter((t) => t.is_system || t.user_id === profile.id)
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+          </select>
+          <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
+            Used when you tap an empty day on your schedule.
+          </span>
+        </div>
         <button type="button" className="btn btn-primary" disabled={saving} onClick={saveProfile}>
           {saving ? "Saving…" : "Save profile"}
         </button>
@@ -249,78 +280,145 @@ export function ProfileClient({
         })}
       </div>
 
-      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.65rem" }}>
-        <h2 style={{ margin: 0, fontSize: "1rem" }}>Shift colors</h2>
-        {shiftTypes
-          .filter((t) => t.is_system || t.user_id === profile.id)
-          .map((t) => (
-            <label
-              key={t.id}
-              style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
-            >
-              <span>{t.label}</span>
-              <input
-                type="color"
-                value={colors[t.id] ?? t.color}
-                onChange={(e) => saveColor(t.id, e.target.value)}
-              />
-            </label>
-          ))}
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
+        <button
+          type="button"
+          onClick={() => setColorsOpen((open) => !open)}
+          aria-expanded={colorsOpen}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+            width: "100%",
+            margin: 0,
+            padding: 0,
+            border: "none",
+            background: "transparent",
+            color: "inherit",
+            cursor: "pointer",
+            textAlign: "left",
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: "1rem" }}>Shift colors</h2>
+          <ChevronDown
+            size={20}
+            style={{
+              flexShrink: 0,
+              color: "var(--ink-muted)",
+              transform: colorsOpen ? "rotate(180deg)" : "none",
+              transition: "transform 0.15s ease",
+            }}
+          />
+        </button>
+        {colorsOpen &&
+          shiftTypes
+            .filter((t) => t.is_system || t.user_id === profile.id)
+            .map((t) => (
+              <label
+                key={t.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <span>{t.label}</span>
+                <input
+                  type="color"
+                  value={colors[t.id] ?? t.color}
+                  onChange={(e) => saveColor(t.id, e.target.value)}
+                />
+              </label>
+            ))}
       </div>
 
       <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: "1rem" }}>Default shift times</h2>
-          <p style={{ margin: "0.35rem 0 0", color: "var(--ink-muted)", fontSize: "0.9rem" }}>
-            Used when you pick a shift type or upload a schedule.
-          </p>
-        </div>
-        {shiftTypes
-          .filter((t) => !t.is_off && (t.is_system || t.user_id === profile.id))
-          .map((t) => (
-            <div
-              key={t.id}
-              style={{
-                display: "grid",
-                gridTemplateColumns: "minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr)",
-                gap: "0.45rem",
-                alignItems: "center",
-              }}
-            >
-              <span
-                style={{
-                  fontSize: "0.9rem",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {t.label}
-              </span>
-              <input
-                className="time-input"
-                type="time"
-                aria-label={`${t.label} start`}
-                value={toTimeInput(times[t.id]?.default_start)}
-                onChange={(e) => setTimeField(t.id, "default_start", e.target.value)}
-              />
-              <input
-                className="time-input"
-                type="time"
-                aria-label={`${t.label} end`}
-                value={toTimeInput(times[t.id]?.default_end)}
-                onChange={(e) => setTimeField(t.id, "default_end", e.target.value)}
-              />
-            </div>
-          ))}
         <button
           type="button"
-          className="btn btn-primary"
-          disabled={savingTimes}
-          onClick={saveTimes}
+          onClick={() => setTimesOpen((open) => !open)}
+          aria-expanded={timesOpen}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+            width: "100%",
+            margin: 0,
+            padding: 0,
+            border: "none",
+            background: "transparent",
+            color: "inherit",
+            cursor: "pointer",
+            textAlign: "left",
+          }}
         >
-          {savingTimes ? "Saving…" : "Save default times"}
+          <div>
+            <h2 style={{ margin: 0, fontSize: "1rem" }}>Default shift times</h2>
+            <p style={{ margin: "0.35rem 0 0", color: "var(--ink-muted)", fontSize: "0.9rem" }}>
+              Used when you pick a shift type or upload a schedule.
+            </p>
+          </div>
+          <ChevronDown
+            size={20}
+            style={{
+              flexShrink: 0,
+              color: "var(--ink-muted)",
+              transform: timesOpen ? "rotate(180deg)" : "none",
+              transition: "transform 0.15s ease",
+            }}
+          />
         </button>
+        {timesOpen && (
+          <>
+            {shiftTypes
+              .filter((t) => !t.is_off && (t.is_system || t.user_id === profile.id))
+              .map((t) => (
+                <div
+                  key={t.id}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr)",
+                    gap: "0.45rem",
+                    alignItems: "center",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: "0.9rem",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {t.label}
+                  </span>
+                  <input
+                    className="time-input"
+                    type="time"
+                    aria-label={`${t.label} start`}
+                    value={toTimeInput(times[t.id]?.default_start)}
+                    onChange={(e) => setTimeField(t.id, "default_start", e.target.value)}
+                  />
+                  <input
+                    className="time-input"
+                    type="time"
+                    aria-label={`${t.label} end`}
+                    value={toTimeInput(times[t.id]?.default_end)}
+                    onChange={(e) => setTimeField(t.id, "default_end", e.target.value)}
+                  />
+                </div>
+              ))}
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={savingTimes}
+              onClick={saveTimes}
+            >
+              {savingTimes ? "Saving…" : "Save default times"}
+            </button>
+          </>
+        )}
       </div>
 
       <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.65rem" }}>

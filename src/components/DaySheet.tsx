@@ -9,6 +9,7 @@ type Props = {
   date: string;
   shift: Shift | null;
   shiftTypes: ShiftType[];
+  defaultShiftTypeId?: string | null;
   onClose: () => void;
   onSave: (payload: {
     shift_type_id: string;
@@ -24,6 +25,7 @@ export function DaySheet({
   date,
   shift,
   shiftTypes,
+  defaultShiftTypeId,
   onClose,
   onSave,
   onDelete,
@@ -38,13 +40,16 @@ export function DaySheet({
     if (!open) return;
     const t =
       shiftTypes.find((s) => s.id === shift?.shift_type_id) ??
+      (defaultShiftTypeId
+        ? shiftTypes.find((s) => s.id === defaultShiftTypeId)
+        : undefined) ??
       shiftTypes.find((s) => s.key === "day") ??
       shiftTypes[0];
     setTypeId(t?.id ?? "");
     setStart(shift?.start_time?.slice(0, 5) ?? t?.default_start?.slice(0, 5) ?? "");
     setEnd(shift?.end_time?.slice(0, 5) ?? t?.default_end?.slice(0, 5) ?? "");
     setNote(shift?.note ?? "");
-  }, [open, shift, shiftTypes]);
+  }, [open, shift, shiftTypes, defaultShiftTypeId]);
 
   if (!open) return null;
 
