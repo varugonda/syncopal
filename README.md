@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Shift Happens
 
-## Getting Started
+Mobile-first progressive web app for nurses to manage schedules and compare them with friends and unit groups.
 
-First, run the development server:
+## Stack
+
+- **Next.js** (App Router) + TypeScript + Tailwind
+- **Postgres** via Neon or Railway (Drizzle ORM)
+- **Auth.js** (credentials email/password)
+- **Serwist** PWA (installable, offline cache, Web Push)
+- **Tesseract.js** classical OCR + calendar-grid parser (no LLM)
+
+## Setup
+
+1. Create a Postgres database (Neon or Railway) and copy the connection string.
+
+2. Apply the schema:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+psql "$DATABASE_URL" -f drizzle/0000_init.sql
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Or with Drizzle Kit after setting `DATABASE_URL`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run db:push
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+3. Copy env vars:
 
-## Learn More
+```bash
+cp .env.local.example .env.local
+```
 
-To learn more about Next.js, take a look at the following resources:
+Set `DATABASE_URL`, `AUTH_SECRET` (`openssl rand -base64 32`), and optionally VAPID keys for push.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+4. Install & run:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm install
+npm run dev
+```
 
-## Deploy on Vercel
+Open [http://localhost:3000](http://localhost:3000).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Features
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Auth + profiles (hospital / unit)
+- Manual day entry with rich shift types
+- Month / week calendar
+- Screenshot upload → Tesseract OCR → review → save
+- Friend invites via code, groups, multi-user compare overlay
+- Find free-together days
+- Privacy: full details vs busy/free vs hidden (per friend)
+- PWA install + offline shift cache / sync queue
+- Web Push for friend requests
+
+## Deploy
+
+- App: Vercel
+- Database: Neon or Railway Postgres
+
+Set `DATABASE_URL`, `AUTH_SECRET`, and `AUTH_URL` (your production URL) in the host environment.

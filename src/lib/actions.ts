@@ -1,0 +1,392 @@
+"use server";
+
+import { hash } from "bcryptjs";
+import { and, eq } from "drizzle-orm";
+import { AuthError } from "next-auth";
+import { revalidatePath } from "next/cache";
+import { signIn, signOut } from "@/lib/auth";
+import { db } from "@/lib/db";
+import {
+  friendships,
+  groupMembers,
+  groups,
+  scheduleShares,
+  shiftColorPrefs,
+  shiftTypes,
+  shifts,
+  users,
+} from "@/lib/db/schema";
+import {
+  canViewSchedule,
+  getShareGranularity,
+  randomInviteCode,
+  requireUserId,
+} from "@/lib/permissions";
+import { getShiftsForRange } from "@/lib/data";
+import { applyGranularity } from "@/lib/compare";
+import type { ShareGranularity, Shift } from "@/lib/types";
+
+export async function signUpAction(input: {
+  email: string;
+  password: string;
+  displayName: string;
+}) {
+  const email = input.email.toLowerCase().trim();
+  if (!email || input.password.length < 6) {
+    return { error: "Invalid email or password (min 6 chars)" };
+  }
+
+  const existing = await db.query.users.findFirst({
+    where: eq(users.email, email),
+  });
+  if (existing) return { error: "Email already registered" };
+
+  const passwordHash = await hash(input.password, 12);
+  let inviteCode = randomInviteCode();
+  for (let i = 0; i < 5; i++) {
+    const clash = await db.query.users.findFirst({
+      where: eq(users.inviteCode, inviteCode),
+    });
+    if (!clash) break;
+    inviteCode = randomInviteCode();
+  }
+
+  await db.insert(users).values({
+    email,
+    passwordHash,
+    displayName: input.displayName.trim() || email.split("@")[0],
+    inviteCode,
+  });
+
+  try {
+    await signIn("credentials", {
+      email,
+      password: input.password,
+      redirect: false,
+    });
+  } catch (err) {
+    if (err instanceof AuthError) return { error: "Account created but sign-in failed" };
+    throw err;
+  }
+
+  return { ok: true as const };
+}
+
+export async function signOutAction() {
+  await signOut({ redirectTo: "/login" });
+}
+
+export async function signInAction(input: { email: string; password: string }) {
+  try {
+    await signIn("credentials", {
+      email: input.email.toLowerCase().trim(),
+      password: input.password,
+      redirect: false,
+    });
+    return { ok: true as const };
+  } catch (err) {
+    if (err instanceof AuthError) return { error: "Invalid email or password" };
+    throw err;
+  }
+}
+
+export async function upsertShiftAction(input: {
+  date: string;
+  shift_type_id: string;
+  start_time: string | null;
+  end_time: string | null;
+  note: string | null;
+}) {
+  const userId = await requireUserId();
+  await db
+    .insert(shifts)
+    .values({
+      userId,
+      date: input.date,
+      shiftTypeId: input.shift_type_id,
+      startTime: input.start_time,
+      endTime: input.end_time,
+      note: input.note,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: [shifts.userId, shifts.date],
+      set: {
+        shiftTypeId: input.shift_type_id,
+        startTime: input.start_time,
+        endTime: input.end_time,
+        note: input.note,
+        updatedAt: new Date(),
+      },
+    });
+  revalidatePath("/schedule");
+  revalidatePath("/home");
+  return { ok: true as const };
+}
+
+export async function deleteShiftAction(shiftId: string) {
+  const userId = await requireUserId();
+  await db
+    .delete(shifts)
+    .where(and(eq(shifts.id, shiftId), eq(shifts.userId, userId)));
+  revalidatePath("/schedule");
+  revalidatePath("/home");
+  return { ok: true as const };
+}
+
+export async function bulkUpsertShiftsAction(
+  rows: {
+    date: string;
+    shift_type_id: string;
+    start_time: string | null;
+    end_time: string | null;
+    note: string | null;
+  }[],
+) {
+  const userId = await requireUserId();
+  for (const row of rows) {
+    await db
+      .insert(shifts)
+      .values({
+        userId,
+        date: row.date,
+        shiftTypeId: row.shift_type_id,
+        startTime: row.start_time,
+        endTime: row.end_time,
+        note: row.note,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [shifts.userId, shifts.date],
+        set: {
+          shiftTypeId: row.shift_type_id,
+          startTime: row.start_time,
+          endTime: row.end_time,
+          note: row.note,
+          updatedAt: new Date(),
+        },
+      });
+  }
+  revalidatePath("/schedule");
+  return { ok: true as const };
+}
+
+export async function loadShiftsAction(from: string, to: string) {
+  const userId = await requireUserId();
+  return getShiftsForRange(userId, from, to);
+}
+
+export async function sendFriendRequestAction(inviteCode: string) {
+  const userId = await requireUserId();
+  const code = inviteCode.trim().toUpperCase();
+  const target = await db.query.users.findFirst({
+    where: eq(users.inviteCode, code),
+  });
+  if (!target) return { error: "No nurse found with that invite code." };
+  if (target.id === userId) return { error: "That's your own code." };
+
+  try {
+    await db.insert(friendships).values({
+      requesterId: userId,
+      addresseeId: target.id,
+      status: "pending",
+    });
+  } catch {
+    return { error: "Friend request already exists." };
+  }
+
+  revalidatePath("/friends");
+  return { ok: true as const, name: target.displayName, targetId: target.id };
+}
+
+export async function respondFriendRequestAction(
+  friendshipId: string,
+  status: "accepted" | "blocked",
+) {
+  const userId = await requireUserId();
+  const [row] = await db
+    .select()
+    .from(friendships)
+    .where(and(eq(friendships.id, friendshipId), eq(friendships.addresseeId, userId)))
+    .limit(1);
+  if (!row) return { error: "Request not found" };
+
+  await db
+    .update(friendships)
+    .set({ status, updatedAt: new Date() })
+    .where(eq(friendships.id, friendshipId));
+
+  revalidatePath("/friends");
+  return { ok: true as const, requesterId: row.requesterId };
+}
+
+export async function removeFriendAction(friendshipId: string) {
+  const userId = await requireUserId();
+  const [row] = await db
+    .select()
+    .from(friendships)
+    .where(eq(friendships.id, friendshipId))
+    .limit(1);
+  if (!row) return { error: "Not found" };
+  if (row.requesterId !== userId && row.addresseeId !== userId) {
+    return { error: "Forbidden" };
+  }
+  await db.delete(friendships).where(eq(friendships.id, friendshipId));
+  revalidatePath("/friends");
+  return { ok: true as const };
+}
+
+export async function createGroupAction(name: string) {
+  const userId = await requireUserId();
+  const trimmed = name.trim();
+  if (!trimmed) return { error: "Name required" };
+
+  const [g] = await db
+    .insert(groups)
+    .values({
+      name: trimmed,
+      ownerId: userId,
+      inviteCode: randomInviteCode(),
+    })
+    .returning();
+
+  await db.insert(groupMembers).values({
+    groupId: g.id,
+    userId,
+    role: "owner",
+  });
+
+  revalidatePath("/friends");
+  return { ok: true as const, group: g };
+}
+
+export async function joinGroupAction(inviteCode: string) {
+  const userId = await requireUserId();
+  const [g] = await db
+    .select()
+    .from(groups)
+    .where(eq(groups.inviteCode, inviteCode.trim().toUpperCase()))
+    .limit(1);
+  if (!g) return { error: "Group not found" };
+
+  try {
+    await db.insert(groupMembers).values({
+      groupId: g.id,
+      userId,
+      role: "member",
+    });
+  } catch {
+    return { error: "Already a member" };
+  }
+
+  revalidatePath("/friends");
+  return { ok: true as const, name: g.name };
+}
+
+export async function updateProfileAction(input: {
+  display_name: string;
+  hospital: string | null;
+  unit: string | null;
+  default_share_granularity: "full" | "busy_free";
+}) {
+  const userId = await requireUserId();
+  await db
+    .update(users)
+    .set({
+      displayName: input.display_name,
+      hospital: input.hospital,
+      unit: input.unit,
+      defaultShareGranularity: input.default_share_granularity,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, userId));
+  revalidatePath("/profile");
+  revalidatePath("/home");
+  return { ok: true as const };
+}
+
+export async function setFriendShareAction(
+  friendId: string,
+  granularity: ShareGranularity,
+) {
+  const userId = await requireUserId();
+  const existing = await db.query.scheduleShares.findFirst({
+    where: and(
+      eq(scheduleShares.ownerId, userId),
+      eq(scheduleShares.friendId, friendId),
+    ),
+  });
+
+  if (existing) {
+    await db
+      .update(scheduleShares)
+      .set({ granularity })
+      .where(eq(scheduleShares.id, existing.id));
+  } else {
+    await db.insert(scheduleShares).values({
+      ownerId: userId,
+      friendId,
+      granularity,
+    });
+  }
+  revalidatePath("/profile");
+  return { ok: true as const };
+}
+
+export async function saveColorPrefAction(shiftTypeId: string, color: string) {
+  const userId = await requireUserId();
+  await db
+    .insert(shiftColorPrefs)
+    .values({ userId, shiftTypeId, color })
+    .onConflictDoUpdate({
+      target: [shiftColorPrefs.userId, shiftColorPrefs.shiftTypeId],
+      set: { color },
+    });
+
+  await db
+    .update(shiftTypes)
+    .set({ color })
+    .where(and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.userId, userId)));
+
+  revalidatePath("/profile");
+  return { ok: true as const };
+}
+
+export async function savePushSubscriptionAction(subscription: unknown) {
+  const userId = await requireUserId();
+  await db
+    .update(users)
+    .set({ pushSubscription: subscription as object, updatedAt: new Date() })
+    .where(eq(users.id, userId));
+  return { ok: true as const };
+}
+
+export async function loadComparePersonAction(
+  targetUserId: string,
+  from: string,
+  to: string,
+): Promise<{
+  id: string;
+  display_name: string;
+  shifts: Shift[];
+  granularity: ShareGranularity;
+} | null> {
+  const viewerId = await requireUserId();
+  const allowed = await canViewSchedule(targetUserId, viewerId);
+  if (!allowed) return null;
+
+  const user = await db.query.users.findFirst({
+    where: eq(users.id, targetUserId),
+  });
+  if (!user) return null;
+
+  const granularity = await getShareGranularity(targetUserId, viewerId);
+  const raw = await getShiftsForRange(targetUserId, from, to);
+
+  return {
+    id: user.id,
+    display_name: user.displayName,
+    shifts: applyGranularity(raw, granularity),
+    granularity,
+  };
+}

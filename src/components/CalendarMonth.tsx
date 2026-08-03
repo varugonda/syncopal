@@ -1,0 +1,166 @@
+"use client";
+
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  format,
+  isSameDay,
+  isSameMonth,
+  monthMatrix,
+  toDateKey,
+  weekDays,
+} from "@/lib/calendar";
+import type { ComparePerson, Shift } from "@/lib/types";
+
+type Props = {
+  month: Date;
+  onMonthChange: (d: Date) => void;
+  shiftsByDate: Map<string, Shift>;
+  selectedDate?: string | null;
+  onSelectDate?: (dateKey: string) => void;
+  view?: "month" | "week";
+  comparePeople?: ComparePerson[];
+  freeTogetherDates?: Set<string>;
+};
+
+const DOW = ["S", "M", "T", "W", "T", "F", "S"];
+
+export function CalendarMonth({
+  month,
+  onMonthChange,
+  shiftsByDate,
+  selectedDate,
+  onSelectDate,
+  view = "month",
+  comparePeople = [],
+  freeTogetherDates,
+}: Props) {
+  const weeks = view === "month" ? monthMatrix(month) : [weekDays(month)];
+  const today = new Date();
+
+  const shiftPrev = () => {
+    const d = new Date(month);
+    if (view === "week") d.setDate(d.getDate() - 7);
+    else d.setMonth(d.getMonth() - 1);
+    onMonthChange(d);
+  };
+
+  const shiftNext = () => {
+    const d = new Date(month);
+    if (view === "week") d.setDate(d.getDate() + 7);
+    else d.setMonth(d.getMonth() + 1);
+    onMonthChange(d);
+  };
+
+  return (
+    <div className="panel" style={{ padding: "0.9rem" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: "0.75rem",
+        }}
+      >
+        <button
+          type="button"
+          className="btn btn-secondary"
+          style={{ padding: "0.55rem" }}
+          onClick={shiftPrev}
+          aria-label="Previous"
+        >
+          <ChevronLeft size={18} />
+        </button>
+        <h2 className="brand-mark" style={{ fontSize: "1.25rem", margin: 0 }}>
+          {format(month, view === "week" ? "MMM d" : "MMMM yyyy")}
+        </h2>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          style={{ padding: "0.55rem" }}
+          onClick={shiftNext}
+          aria-label="Next"
+        >
+          <ChevronRight size={18} />
+        </button>
+      </div>
+
+      <div className="cal-grid" style={{ marginBottom: "0.35rem" }}>
+        {DOW.map((d, i) => (
+          <div
+            key={`${d}-${i}`}
+            style={{
+              textAlign: "center",
+              fontSize: "0.7rem",
+              color: "var(--ink-muted)",
+              fontWeight: 700,
+            }}
+          >
+            {d}
+          </div>
+        ))}
+      </div>
+
+      {weeks.map((week, wi) => (
+        <div className="cal-grid" key={wi} style={{ marginBottom: "0.35rem" }}>
+          {week.map((day) => {
+            const key = toDateKey(day);
+            const shift = shiftsByDate.get(key);
+            const muted = view === "month" && !isSameMonth(day, month);
+            const selected = selectedDate === key;
+            const free = freeTogetherDates?.has(key);
+            const color = shift?.shift_type?.color ?? "transparent";
+
+            return (
+              <button
+                type="button"
+                key={key}
+                className={`cal-cell ${muted ? "muted" : ""} ${isSameDay(day, today) ? "today" : ""} ${selected ? "selected" : ""} ${free ? "free-together" : ""}`}
+                onClick={() => onSelectDate?.(key)}
+              >
+                <span style={{ fontSize: "0.75rem", fontWeight: 700 }}>
+                  {format(day, "d")}
+                </span>
+                {comparePeople.length > 0 ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
+                    {comparePeople.map((p) => {
+                      const ps = p.shifts.find((s) => s.date === key);
+                      if (!ps || ps.shift_type?.is_off) return null;
+                      return (
+                        <span
+                          key={p.id}
+                          className="dot"
+                          style={{ background: p.color }}
+                          title={p.display_name}
+                        />
+                      );
+                    })}
+                  </div>
+                ) : shift && !shift.shift_type?.is_off ? (
+                  <span
+                    style={{
+                      display: "block",
+                      height: 6,
+                      borderRadius: 99,
+                      background: color,
+                      marginTop: "auto",
+                    }}
+                  />
+                ) : shift?.shift_type?.is_off ? (
+                  <span
+                    style={{
+                      fontSize: "0.55rem",
+                      color: "var(--ink-muted)",
+                      marginTop: "auto",
+                    }}
+                  >
+                    Off
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,188 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { X } from "lucide-react";
+import type { Shift, ShiftType } from "@/lib/types";
+
+type Props = {
+  open: boolean;
+  date: string;
+  shift: Shift | null;
+  shiftTypes: ShiftType[];
+  onClose: () => void;
+  onSave: (payload: {
+    shift_type_id: string;
+    start_time: string | null;
+    end_time: string | null;
+    note: string | null;
+  }) => Promise<void>;
+  onDelete?: () => Promise<void>;
+};
+
+export function DaySheet({
+  open,
+  date,
+  shift,
+  shiftTypes,
+  onClose,
+  onSave,
+  onDelete,
+}: Props) {
+  const [typeId, setTypeId] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const t =
+      shiftTypes.find((s) => s.id === shift?.shift_type_id) ??
+      shiftTypes.find((s) => s.key === "day") ??
+      shiftTypes[0];
+    setTypeId(t?.id ?? "");
+    setStart(shift?.start_time?.slice(0, 5) ?? t?.default_start?.slice(0, 5) ?? "");
+    setEnd(shift?.end_time?.slice(0, 5) ?? t?.default_end?.slice(0, 5) ?? "");
+    setNote(shift?.note ?? "");
+  }, [open, shift, shiftTypes]);
+
+  if (!open) return null;
+
+  const selectedType = shiftTypes.find((t) => t.id === typeId);
+
+  return (
+    <>
+      <div className="sheet-backdrop" onClick={onClose} />
+      <div className="sheet" role="dialog" aria-modal="true">
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: "1rem",
+          }}
+        >
+          <div>
+            <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: "0.8rem" }}>
+              Edit shift
+            </p>
+            <h3 className="brand-mark" style={{ margin: "0.15rem 0 0", fontSize: "1.35rem" }}>
+              {date}
+            </h3>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ padding: "0.5rem" }}
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div style={{ display: "grid", gap: "0.85rem" }}>
+          <div className="field">
+            <label htmlFor="shift-type">Shift type</label>
+            <select
+              id="shift-type"
+              value={typeId}
+              onChange={(e) => {
+                const id = e.target.value;
+                setTypeId(id);
+                const t = shiftTypes.find((x) => x.id === id);
+                if (t?.default_start) setStart(t.default_start.slice(0, 5));
+                if (t?.default_end) setEnd(t.default_end.slice(0, 5));
+                if (t?.is_off) {
+                  setStart("");
+                  setEnd("");
+                }
+              }}
+            >
+              {shiftTypes.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {!selectedType?.is_off && (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+              <div className="field">
+                <label htmlFor="start">Start</label>
+                <input
+                  id="start"
+                  type="time"
+                  value={start}
+                  onChange={(e) => setStart(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="end">End</label>
+                <input
+                  id="end"
+                  type="time"
+                  value={end}
+                  onChange={(e) => setEnd(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="field">
+            <label htmlFor="note">Note</label>
+            <textarea
+              id="note"
+              rows={2}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Unit, assignment…"
+            />
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={saving || !typeId}
+            onClick={async () => {
+              setSaving(true);
+              try {
+                await onSave({
+                  shift_type_id: typeId,
+                  start_time: selectedType?.is_off ? null : start || null,
+                  end_time: selectedType?.is_off ? null : end || null,
+                  note: note || null,
+                });
+                onClose();
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            {saving ? "Saving…" : "Save shift"}
+          </button>
+
+          {shift && onDelete && (
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                try {
+                  await onDelete();
+                  onClose();
+                } finally {
+                  setSaving(false);
+                }
+              }}
+            >
+              Clear day
+            </button>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

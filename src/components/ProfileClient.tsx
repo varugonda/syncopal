@@ -1,0 +1,267 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Bell, LogOut, Smartphone } from "lucide-react";
+import {
+  saveColorPrefAction,
+  savePushSubscriptionAction,
+  setFriendShareAction,
+  signOutAction,
+  updateProfileAction,
+} from "@/lib/actions";
+import type { Profile, ScheduleShare, ShiftType } from "@/lib/types";
+
+type FriendOpt = { id: string; display_name: string };
+
+export function ProfileClient({
+  profile: initial,
+  shiftTypes,
+  friends,
+  shares: initialShares,
+  colorPrefs: initialColors,
+}: {
+  profile: Profile;
+  shiftTypes: ShiftType[];
+  friends: FriendOpt[];
+  shares: ScheduleShare[];
+  colorPrefs: Record<string, string>;
+}) {
+  const router = useRouter();
+  const [profile, setProfile] = useState(initial);
+  const [shares, setShares] = useState(initialShares);
+  const [colors, setColors] = useState(initialColors);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<{
+    prompt: () => Promise<void>;
+  } | null>(null);
+  const [pushStatus, setPushStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e as unknown as { prompt: () => Promise<void> });
+    };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
+
+  async function saveProfile() {
+    setSaving(true);
+    setMessage(null);
+    await updateProfileAction({
+      display_name: profile.display_name,
+      hospital: profile.hospital,
+      unit: profile.unit,
+      default_share_granularity: profile.default_share_granularity,
+    });
+    setSaving(false);
+    setMessage("Profile saved");
+    router.refresh();
+  }
+
+  async function setFriendShare(friendId: string, granularity: ScheduleShare["granularity"]) {
+    await setFriendShareAction(friendId, granularity);
+    setShares((prev) => {
+      const rest = prev.filter((s) => s.friend_id !== friendId);
+      return [
+        ...rest,
+        {
+          id: `local-${friendId}`,
+          owner_id: profile.id,
+          friend_id: friendId,
+          group_id: null,
+          granularity,
+        },
+      ];
+    });
+    setMessage("Privacy updated");
+  }
+
+  async function saveColor(shiftTypeId: string, color: string) {
+    setColors((c) => ({ ...c, [shiftTypeId]: color }));
+    await saveColorPrefAction(shiftTypeId, color);
+  }
+
+  async function enablePush() {
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+        setPushStatus("Push not supported in this browser");
+        return;
+      }
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setPushStatus("Notifications blocked");
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const vapid = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+      if (!vapid) {
+        setPushStatus("VAPID public key not configured");
+        return;
+      }
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapid),
+      });
+      await savePushSubscriptionAction(sub.toJSON());
+      setPushStatus("Push enabled");
+    } catch (err) {
+      setPushStatus(err instanceof Error ? err.message : "Push failed");
+    }
+  }
+
+  return (
+    <div style={{ display: "grid", gap: "1.1rem" }}>
+      <header>
+        <h1 className="brand-mark" style={{ margin: 0, fontSize: "2rem" }}>
+          Profile
+        </h1>
+        <p style={{ margin: "0.35rem 0 0", color: "var(--ink-muted)" }}>
+          Privacy, colors, install & notifications.
+        </p>
+      </header>
+
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
+        <div className="field">
+          <label htmlFor="dn">Display name</label>
+          <input
+            id="dn"
+            value={profile.display_name}
+            onChange={(e) => setProfile({ ...profile, display_name: e.target.value })}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="hospital">Hospital</label>
+          <input
+            id="hospital"
+            value={profile.hospital ?? ""}
+            onChange={(e) => setProfile({ ...profile, hospital: e.target.value })}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="unit">Unit</label>
+          <input
+            id="unit"
+            value={profile.unit ?? ""}
+            onChange={(e) => setProfile({ ...profile, unit: e.target.value })}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="gran">Default share with friends</label>
+          <select
+            id="gran"
+            value={profile.default_share_granularity}
+            onChange={(e) =>
+              setProfile({
+                ...profile,
+                default_share_granularity: e.target.value as Profile["default_share_granularity"],
+              })
+            }
+          >
+            <option value="full">Full details (times + type)</option>
+            <option value="busy_free">Busy / free only</option>
+          </select>
+        </div>
+        <button type="button" className="btn btn-primary" disabled={saving} onClick={saveProfile}>
+          {saving ? "Saving…" : "Save profile"}
+        </button>
+      </div>
+
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.65rem" }}>
+        <h2 style={{ margin: 0, fontSize: "1rem" }}>Per-friend privacy</h2>
+        {friends.length === 0 && (
+          <p style={{ margin: 0, color: "var(--ink-muted)" }}>No friends yet.</p>
+        )}
+        {friends.map((f) => {
+          const current =
+            shares.find((s) => s.friend_id === f.id)?.granularity ??
+            profile.default_share_granularity;
+          return (
+            <div key={f.id} style={{ display: "grid", gap: "0.35rem" }}>
+              <strong>{f.display_name}</strong>
+              <select
+                value={current}
+                onChange={(e) =>
+                  setFriendShare(f.id, e.target.value as ScheduleShare["granularity"])
+                }
+              >
+                <option value="full">Full details</option>
+                <option value="busy_free">Busy / free</option>
+                <option value="hidden">Hidden</option>
+              </select>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.65rem" }}>
+        <h2 style={{ margin: 0, fontSize: "1rem" }}>Shift colors</h2>
+        {shiftTypes
+          .filter((t) => t.is_system || t.user_id === profile.id)
+          .map((t) => (
+            <label
+              key={t.id}
+              style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
+            >
+              <span>{t.label}</span>
+              <input
+                type="color"
+                value={colors[t.id] ?? t.color}
+                onChange={(e) => saveColor(t.id, e.target.value)}
+              />
+            </label>
+          ))}
+      </div>
+
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.65rem" }}>
+        <h2 style={{ margin: 0, fontSize: "1rem", display: "flex", gap: 8, alignItems: "center" }}>
+          <Smartphone size={18} /> Install app
+        </h2>
+        <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: "0.9rem" }}>
+          Add Shift Happens to your home screen for a full-screen mobile experience.
+        </p>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={!deferredPrompt}
+          onClick={async () => {
+            if (!deferredPrompt) return;
+            await deferredPrompt.prompt();
+            setDeferredPrompt(null);
+          }}
+        >
+          {deferredPrompt ? "Install Shift Happens" : "Use browser Share → Add to Home Screen"}
+        </button>
+      </div>
+
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.65rem" }}>
+        <h2 style={{ margin: 0, fontSize: "1rem", display: "flex", gap: 8, alignItems: "center" }}>
+          <Bell size={18} /> Notifications
+        </h2>
+        <button type="button" className="btn btn-secondary" onClick={enablePush}>
+          Enable push notifications
+        </button>
+        {pushStatus && <p style={{ margin: 0, color: "var(--teal)" }}>{pushStatus}</p>}
+      </div>
+
+      <button
+        type="button"
+        className="btn btn-danger"
+        onClick={() => signOutAction()}
+      >
+        <LogOut size={16} /> Sign out
+      </button>
+
+      {message && <p style={{ margin: 0, color: "var(--teal)" }}>{message}</p>}
+    </div>
+  );
+}
+
+function urlBase64ToUint8Array(base64String: string) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  return Uint8Array.from([...rawData].map((c) => c.charCodeAt(0)));
+}
