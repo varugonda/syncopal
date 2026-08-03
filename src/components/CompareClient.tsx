@@ -7,6 +7,7 @@ import { PERSON_COLORS } from "@/lib/shift-dictionary";
 import { findFreeTogetherDays, allOffOnDay } from "@/lib/compare";
 import { shiftsByDate } from "@/lib/calendar";
 import { loadComparePersonAction } from "@/lib/actions";
+import { usePullToRefresh } from "@/components/PullToRefresh";
 import type { ComparePerson, Profile } from "@/lib/types";
 import { addMonths, endOfMonth, format, startOfMonth } from "date-fns";
 import { X } from "lucide-react";
@@ -37,6 +38,7 @@ export function CompareClient({
   const [showFreeOnly, setShowFreeOnly] = useState(false);
   const [dayDetail, setDayDetail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const u = searchParams.get("u");
@@ -68,7 +70,11 @@ export function CompareClient({
       setPeople(nextPeople);
       setLoading(false);
     })();
-  }, [selectedIds, month, userId, myProfile.display_name]);
+  }, [selectedIds, month, userId, myProfile.display_name, reloadKey]);
+
+  usePullToRefresh(() => {
+    setReloadKey((k) => k + 1);
+  });
 
   const freeDates = useMemo(() => {
     if (people.length < 2) return new Set<string>();
@@ -140,26 +146,98 @@ export function CompareClient({
         </div>
       </div>
 
-      <div className="panel" style={{ padding: "0.9rem", display: "grid", gap: "0.65rem" }}>
-        <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
-          <span style={{ fontSize: "0.9rem" }}>Min free people</span>
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.9rem" }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: "1.05rem" }}>Free together</h2>
+          <p style={{ margin: "0.3rem 0 0", color: "var(--ink-muted)", fontSize: "0.9rem" }}>
+            Find days when enough of your crew is off.
+          </p>
+        </div>
+
+        <div style={{ display: "grid", gap: "0.4rem" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "baseline",
+              gap: "0.75rem",
+            }}
+          >
+            <label htmlFor="min-free" style={{ fontSize: "0.9rem", color: "var(--ink-muted)" }}>
+              Minimum free
+            </label>
+            <strong style={{ fontVariantNumeric: "tabular-nums" }}>
+              {Math.min(minFree, people.length || 1)}
+              <span style={{ fontWeight: 500, color: "var(--ink-muted)" }}>
+                {" "}
+                of {Math.max(people.length, 1)}
+              </span>
+            </strong>
+          </div>
           <input
+            id="min-free"
             type="range"
             min={1}
             max={Math.max(people.length, 2)}
             value={Math.min(minFree, Math.max(people.length, 1))}
             onChange={(e) => setMinFree(Number(e.currentTarget.value))}
+            style={{ width: "100%", accentColor: "var(--teal)" }}
           />
-          <strong>{Math.min(minFree, people.length || 1)}</strong>
-        </label>
-        <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.9rem" }}>
-          <input
-            type="checkbox"
-            checked={showFreeOnly}
-            onChange={(e) => setShowFreeOnly(e.currentTarget.checked)}
-          />
-          Highlight free-together days ({freeDates.size} this month)
-        </label>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowFreeOnly((v) => !v)}
+          aria-pressed={showFreeOnly}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+            width: "100%",
+            margin: 0,
+            padding: "0.75rem 0.85rem",
+            borderRadius: 12,
+            border: `1px solid ${showFreeOnly ? "var(--teal)" : "var(--line)"}`,
+            background: showFreeOnly ? "rgba(46,196,182,0.14)" : "rgba(0,0,0,0.18)",
+            color: "inherit",
+            cursor: "pointer",
+            textAlign: "left",
+          }}
+        >
+          <span style={{ display: "grid", gap: "0.15rem" }}>
+            <strong style={{ fontSize: "0.92rem" }}>Highlight free days</strong>
+            <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
+              {people.length < 2
+                ? "Add friends to compare"
+                : `${freeDates.size} day${freeDates.size === 1 ? "" : "s"} this month`}
+            </span>
+          </span>
+          <span
+            aria-hidden
+            style={{
+              width: 42,
+              height: 26,
+              borderRadius: 999,
+              padding: 3,
+              background: showFreeOnly ? "var(--teal)" : "rgba(243,247,246,0.18)",
+              flexShrink: 0,
+              transition: "background 0.15s ease",
+            }}
+          >
+            <span
+              style={{
+                display: "block",
+                width: 20,
+                height: 20,
+                borderRadius: 999,
+                background: "#fff",
+                transform: showFreeOnly ? "translateX(16px)" : "translateX(0)",
+                transition: "transform 0.15s ease",
+              }}
+            />
+          </span>
+        </button>
       </div>
 
       {loading ? (

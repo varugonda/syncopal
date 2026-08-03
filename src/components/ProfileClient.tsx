@@ -48,11 +48,35 @@ export function ProfileClient({
   const [savingTimes, setSavingTimes] = useState(false);
   const [colorsOpen, setColorsOpen] = useState(false);
   const [timesOpen, setTimesOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<{
     prompt: () => Promise<void>;
   } | null>(null);
   const [pushStatus, setPushStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    setProfile(initial);
+  }, [initial]);
+
+  useEffect(() => {
+    setShares(initialShares);
+  }, [initialShares]);
+
+  useEffect(() => {
+    setColors(initialColors);
+  }, [initialColors]);
+
+  useEffect(() => {
+    const next: Record<string, TimePref> = {};
+    for (const t of shiftTypes) {
+      next[t.id] = {
+        default_start: t.default_start,
+        default_end: t.default_end,
+      };
+    }
+    setTimes(next);
+  }, [shiftTypes]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -250,31 +274,64 @@ export function ProfileClient({
         </button>
       </div>
 
-      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.65rem" }}>
-        <h2 style={{ margin: 0, fontSize: "1rem" }}>Per-friend privacy</h2>
-        {friends.length === 0 && (
-          <p style={{ margin: 0, color: "var(--ink-muted)" }}>No friends yet.</p>
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
+        <button
+          type="button"
+          onClick={() => setPrivacyOpen((open) => !open)}
+          aria-expanded={privacyOpen}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+            width: "100%",
+            margin: 0,
+            padding: 0,
+            border: "none",
+            background: "transparent",
+            color: "inherit",
+            cursor: "pointer",
+            textAlign: "left",
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: "1rem" }}>Per-friend privacy</h2>
+          <ChevronDown
+            size={20}
+            style={{
+              flexShrink: 0,
+              color: "var(--ink-muted)",
+              transform: privacyOpen ? "rotate(180deg)" : "none",
+              transition: "transform 0.15s ease",
+            }}
+          />
+        </button>
+        {privacyOpen && (
+          <>
+            {friends.length === 0 && (
+              <p style={{ margin: 0, color: "var(--ink-muted)" }}>No friends yet.</p>
+            )}
+            {friends.map((f) => {
+              const current =
+                shares.find((s) => s.friend_id === f.id)?.granularity ??
+                profile.default_share_granularity;
+              return (
+                <div key={f.id} style={{ display: "grid", gap: "0.35rem" }}>
+                  <strong>{f.display_name}</strong>
+                  <select
+                    value={current}
+                    onChange={(e) =>
+                      setFriendShare(f.id, e.target.value as ScheduleShare["granularity"])
+                    }
+                  >
+                    <option value="full">Full details</option>
+                    <option value="busy_free">Busy / free</option>
+                    <option value="hidden">Hidden</option>
+                  </select>
+                </div>
+              );
+            })}
+          </>
         )}
-        {friends.map((f) => {
-          const current =
-            shares.find((s) => s.friend_id === f.id)?.granularity ??
-            profile.default_share_granularity;
-          return (
-            <div key={f.id} style={{ display: "grid", gap: "0.35rem" }}>
-              <strong>{f.display_name}</strong>
-              <select
-                value={current}
-                onChange={(e) =>
-                  setFriendShare(f.id, e.target.value as ScheduleShare["granularity"])
-                }
-              >
-                <option value="full">Full details</option>
-                <option value="busy_free">Busy / free</option>
-                <option value="hidden">Hidden</option>
-              </select>
-            </div>
-          );
-        })}
       </div>
 
       <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>

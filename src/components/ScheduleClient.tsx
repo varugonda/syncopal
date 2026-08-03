@@ -17,6 +17,7 @@ import {
   loadShiftsAction,
   upsertShiftAction,
 } from "@/lib/actions";
+import { usePullToRefresh } from "@/components/PullToRefresh";
 import type { Shift, ShiftType } from "@/lib/types";
 import { endOfMonth, format, startOfMonth, addMonths, subMonths } from "date-fns";
 
@@ -53,6 +54,8 @@ export function ScheduleClient({
   useEffect(() => {
     void load();
   }, [load]);
+
+  usePullToRefresh(load);
 
   useEffect(() => {
     const sync = () => {

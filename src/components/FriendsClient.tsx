@@ -32,9 +32,9 @@ export function FriendsClient({
   initialGroups: (Group & { members: (GroupMember & { profile: Profile })[] })[];
 }) {
   const router = useRouter();
-  const [friends] = useState(initialFriends);
-  const [pending] = useState(initialPending);
-  const [groups] = useState(initialGroups);
+  const friends = initialFriends;
+  const pending = initialPending;
+  const groups = initialGroups;
   const [code, setCode] = useState("");
   const [groupName, setGroupName] = useState("");
   const [groupCode, setGroupCode] = useState("");

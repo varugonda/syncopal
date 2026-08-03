@@ -82,6 +82,23 @@ export default async function HomePage() {
         </p>
       </header>
 
+      <section className="panel" style={{ padding: "1rem" }}>
+        <h2 style={{ margin: "0 0 0.65rem", fontSize: "1.05rem" }}>Today</h2>
+        {(() => {
+          const todayKey = format(new Date(), "yyyy-MM-dd");
+          const mine = myShifts.find((s) => s.date === todayKey);
+          return (
+            <p style={{ margin: 0 }}>
+              You&apos;re{" "}
+              <strong>
+                {isOffShift(mine) ? "off" : mine?.shift_type?.label ?? "unscheduled"}
+              </strong>
+              {mine?.start_time ? ` · ${mine.start_time.slice(0, 5)}–${mine.end_time?.slice(0, 5)}` : ""}
+            </p>
+          );
+        })()}
+      </section>
+
       <section className="panel" style={{ padding: "1rem", display: "grid", gap: "0.7rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
           <h2 style={{ margin: 0, fontSize: "1.05rem" }}>Next shifts</h2>
@@ -151,23 +168,6 @@ export default async function HomePage() {
             ))}
           </div>
         )}
-      </section>
-
-      <section className="panel" style={{ padding: "1rem" }}>
-        <h2 style={{ margin: "0 0 0.65rem", fontSize: "1.05rem" }}>Today</h2>
-        {(() => {
-          const todayKey = format(new Date(), "yyyy-MM-dd");
-          const mine = myShifts.find((s) => s.date === todayKey);
-          return (
-            <p style={{ margin: 0 }}>
-              You&apos;re{" "}
-              <strong>
-                {isOffShift(mine) ? "off" : mine?.shift_type?.label ?? "unscheduled"}
-              </strong>
-              {mine?.start_time ? ` · ${mine.start_time.slice(0, 5)}–${mine.end_time?.slice(0, 5)}` : ""}
-            </p>
-          );
-        })()}
       </section>
     </div>
   );
