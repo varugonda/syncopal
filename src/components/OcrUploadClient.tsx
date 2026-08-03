@@ -145,7 +145,6 @@ export function OcrUploadClient({
             id="shot"
             type="file"
             accept="image/*"
-            capture="environment"
             onChange={(e) => {
               const f = e.target.files?.[0] ?? null;
               setFile(f);
