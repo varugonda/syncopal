@@ -40,7 +40,7 @@ export default async function LandingPage() {
                 animation: "pulseSoft 4s ease-in-out infinite",
               }}
             >
-              Shift Happens
+              Syncopal
             </h1>
             <p
               style={{

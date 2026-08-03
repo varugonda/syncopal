@@ -1,4 +1,4 @@
-# Shift Happens
+# Syncopal
 
 Mobile-first progressive web app for nurses to manage schedules and compare them with friends and unit groups.
 

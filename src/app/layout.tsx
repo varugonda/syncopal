@@ -15,14 +15,14 @@ const body = Figtree({
 });
 
 export const metadata: Metadata = {
-  title: "Shift Happens",
+  title: "Syncopal",
   description: "Compare nurse schedules with friends — mobile-first PWA",
-  applicationName: "Shift Happens",
+  applicationName: "Syncopal",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Shift Happens",
+    title: "Syncopal",
   },
   icons: {
     icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],

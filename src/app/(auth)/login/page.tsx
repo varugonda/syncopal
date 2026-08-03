@@ -9,7 +9,7 @@ export default function LoginPage() {
           Welcome back
         </p>
         <h1 className="brand-mark" style={{ fontSize: "2.4rem", margin: "0 0 1.5rem" }}>
-          Shift Happens
+          Syncopal
         </h1>
         <div className="panel" style={{ padding: "1.25rem" }}>
           <LoginForm mode="login" />

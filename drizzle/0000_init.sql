@@ -1,4 +1,4 @@
--- Shift Happens — Postgres schema (Neon / Railway / any Postgres)
+-- Syncopal — Postgres schema (Neon / Railway / any Postgres)
 create extension if not exists "pgcrypto";
 
 create table if not exists users (

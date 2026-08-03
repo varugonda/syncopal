@@ -8,7 +8,7 @@ if (!connectionString && process.env.NODE_ENV === "production") {
   throw new Error("DATABASE_URL is not set");
 }
 
-const client = postgres(connectionString || "postgres://localhost:5432/shift_happens", {
+const client = postgres(connectionString || "postgres://localhost:5432/syncopal", {
   prepare: false,
   max: 10,
 });

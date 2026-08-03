@@ -1,6 +1,6 @@
 {
-  "name": "Shift Happens",
-  "short_name": "Shift Happens",
+  "name": "Syncopal",
+  "short_name": "Syncopal",
   "description": "Compare nurse schedules with friends",
   "start_url": "/home",
   "display": "standalone",

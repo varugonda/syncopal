@@ -220,7 +220,7 @@ export function ProfileClient({
           <Smartphone size={18} /> Install app
         </h2>
         <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: "0.9rem" }}>
-          Add Shift Happens to your home screen for a full-screen mobile experience.
+          Add Syncopal to your home screen for a full-screen mobile experience.
         </p>
         <button
           type="button"
@@ -232,7 +232,7 @@ export function ProfileClient({
             setDeferredPrompt(null);
           }}
         >
-          {deferredPrompt ? "Install Shift Happens" : "Use browser Share → Add to Home Screen"}
+          {deferredPrompt ? "Install Syncopal" : "Use browser Share → Add to Home Screen"}
         </button>
       </div>
 

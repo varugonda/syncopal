@@ -20,7 +20,7 @@ export async function POST(request: Request) {
 
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT ?? "mailto:hello@shifthappens.app";
+  const subject = process.env.VAPID_SUBJECT ?? "mailto:hello@syncopal.app";
 
   if (!publicKey || !privateKey) {
     return NextResponse.json({ error: "VAPID keys not configured" }, { status: 500 });
