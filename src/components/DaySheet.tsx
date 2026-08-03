@@ -114,13 +114,7 @@ export function DaySheet({
           </div>
 
           {!selectedType?.is_off && (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-                gap: "0.65rem",
-              }}
-            >
+            <div className="time-pair">
               <div className="field">
                 <label htmlFor="start">Start</label>
                 <TimeInput

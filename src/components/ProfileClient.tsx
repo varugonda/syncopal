@@ -376,35 +376,26 @@ export function ProfileClient({
             {shiftTypes
               .filter((t) => !t.is_off && (t.is_system || t.user_id === profile.id))
               .map((t) => (
-                <div
-                  key={t.id}
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr)",
-                    gap: "0.45rem",
-                    alignItems: "center",
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: "0.9rem",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {t.label}
-                  </span>
-                  <TimeInput
-                    aria-label={`${t.label} start`}
-                    value={times[t.id]?.default_start ?? ""}
-                    onChange={(value) => setTimeField(t.id, "default_start", value)}
-                  />
-                  <TimeInput
-                    aria-label={`${t.label} end`}
-                    value={times[t.id]?.default_end ?? ""}
-                    onChange={(value) => setTimeField(t.id, "default_end", value)}
-                  />
+                <div key={t.id} className="time-pref-row">
+                  <strong style={{ fontSize: "0.95rem" }}>{t.label}</strong>
+                  <div className="time-pref-row__times">
+                    <div className="field" style={{ gap: "0.2rem" }}>
+                      <span className="time-pref-label">Start</span>
+                      <TimeInput
+                        aria-label={`${t.label} start`}
+                        value={times[t.id]?.default_start ?? ""}
+                        onChange={(value) => setTimeField(t.id, "default_start", value)}
+                      />
+                    </div>
+                    <div className="field" style={{ gap: "0.2rem" }}>
+                      <span className="time-pref-label">End</span>
+                      <TimeInput
+                        aria-label={`${t.label} end`}
+                        value={times[t.id]?.default_end ?? ""}
+                        onChange={(value) => setTimeField(t.id, "default_end", value)}
+                      />
+                    </div>
+                  </div>
                 </div>
               ))}
             <button
