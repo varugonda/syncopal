@@ -4,11 +4,38 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getDaysInMonth } from "date-fns";
+import { format, getDaysInMonth } from "date-fns";
 import { runScheduleOcr } from "@/lib/ocr/parse-calendar";
 import { SCHEDULE_COLOR_LEGEND } from "@/lib/ocr/color-map";
 import { replaceMonthShiftsAction } from "@/lib/actions";
 import type { ParsedOcrDay, ShiftType } from "@/lib/types";
+
+function ensureFullMonth(
+  parsed: ParsedOcrDay[],
+  year: number,
+  month: number,
+): ParsedOcrDay[] {
+  const monthLen = getDaysInMonth(new Date(year, month, 1));
+  const byDay = new Map(parsed.map((d) => [d.day, d]));
+  const out: ParsedOcrDay[] = [];
+  for (let day = 1; day <= monthLen; day++) {
+    const existing = byDay.get(day);
+    if (existing) {
+      out.push(existing);
+      continue;
+    }
+    out.push({
+      day,
+      date: format(new Date(year, month, day), "yyyy-MM-dd"),
+      rawText: "empty",
+      shiftKey: "off",
+      startTime: null,
+      endTime: null,
+      confidence: 0.2,
+    });
+  }
+  return out;
+}
 
 export function OcrUploadClient({
   shiftTypes,
@@ -37,9 +64,12 @@ export function OcrUploadClient({
   }, [shiftTypes]);
 
   const skippedCount = useMemo(() => {
-    const monthLen = getDaysInMonth(new Date(year, month, 1));
-    return Math.max(0, monthLen - days.length);
-  }, [year, month, days.length]);
+    return days.filter((d) => !d.shiftKey || d.shiftKey === "off").length;
+  }, [days]);
+
+  const keptCount = useMemo(() => {
+    return days.filter((d) => d.shiftKey && d.shiftKey !== "off").length;
+  }, [days]);
 
   async function runOcr() {
     if (!file) return;
@@ -49,17 +79,21 @@ export function OcrUploadClient({
     setProgress(0);
     setDays([]);
     try {
-      const parsed = await runScheduleOcr(file, year, month, setProgress);
+      const parsed = ensureFullMonth(
+        await runScheduleOcr(file, year, month, setProgress),
+        year,
+        month,
+      );
       setDays(parsed);
-      const monthLen = getDaysInMonth(new Date(year, month, 1));
-      const skipped = monthLen - parsed.length;
-      if (parsed.length === 0) {
+      const kept = parsed.filter((d) => d.shiftKey && d.shiftKey !== "off").length;
+      const empty = parsed.length - kept;
+      if (kept === 0) {
         setError(
-          "No purple, green, or blue days found. Check the month/year, or try a clearer screenshot.",
+          "No purple, green, or blue days found. Assign shifts to each day below, or try a clearer screenshot.",
         );
-      } else if (skipped > 0) {
+      } else if (empty > 0) {
         setInfo(
-          `Left out ${skipped} day${skipped === 1 ? "" : "s"} with unrecognized or empty colors — they won’t be saved.`,
+          `${empty} day${empty === 1 ? "" : "s"} had no recognized shift — shown as Off so you can fill them in.`,
         );
       }
     } catch (err) {
@@ -113,7 +147,7 @@ export function OcrUploadClient({
           Screenshot upload
         </h1>
         <p style={{ margin: "0.4rem 0 0", color: "var(--ink-muted)" }}>
-          Only purple, green, and blue days are kept. Other colors are left out. Saving replaces that month.
+          Review every day in the month. Empty or unrecognized days start as Off — assign a type before saving. Saving replaces that month.
         </p>
       </header>
 
@@ -197,15 +231,16 @@ export function OcrUploadClient({
       {days.length > 0 && (
         <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
           <h2 style={{ margin: 0, fontSize: "1.1rem" }}>
-            Review detected days{" "}
+            Review days{" "}
             <span style={{ color: "var(--ink-muted)", fontWeight: 500, fontSize: "0.9rem" }}>
-              ({days.length} kept
-              {skippedCount > 0 ? ` · ${skippedCount} left out` : ""})
+              ({keptCount} detected
+              {skippedCount > 0 ? ` · ${skippedCount} empty/off` : ""})
             </span>
           </h2>
           <div style={{ display: "grid", gap: "0.55rem", maxHeight: "46vh", overflow: "auto" }}>
             {days.map((d, idx) => {
               const type = typeByKey.get(d.shiftKey ?? "off");
+              const isEmpty = !d.shiftKey || d.shiftKey === "off";
               return (
               <div
                 key={d.date}
@@ -218,6 +253,7 @@ export function OcrUploadClient({
                   borderRadius: 12,
                   background: "rgba(0,0,0,0.2)",
                   borderLeft: `3px solid ${type?.color ?? "transparent"}`,
+                  opacity: isEmpty ? 0.85 : 1,
                 }}
               >
                 <strong>{d.day}</strong>
@@ -245,7 +281,7 @@ export function OcrUploadClient({
           <button type="button" className="btn btn-primary" disabled={saving} onClick={saveAll}>
             {saving
               ? "Saving…"
-              : `Replace ${new Date(year, month, 1).toLocaleString("en", { month: "long", year: "numeric" })} (${days.length} days)`}
+              : `Replace ${new Date(year, month, 1).toLocaleString("en", { month: "long", year: "numeric" })} (${keptCount} shifts)`}
           </button>
         </div>
       )}

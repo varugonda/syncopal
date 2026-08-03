@@ -4,7 +4,7 @@ import { LoginForm } from "@/components/LoginForm";
 export default function SignupPage() {
   return (
     <div className="app-shell">
-      <main className="app-main" style={{ paddingTop: "3rem" }}>
+      <main className="app-main" style={{ paddingTop: "calc(3rem + var(--safe-top))" }}>
         <p style={{ color: "var(--teal)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", fontSize: "0.72rem", marginBottom: "0.5rem" }}>
           Join the floor
         </p>

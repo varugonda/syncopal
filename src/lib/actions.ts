@@ -13,6 +13,7 @@ import {
   groups,
   scheduleShares,
   shiftColorPrefs,
+  shiftTimePrefs,
   shiftTypes,
   shifts,
   users,
@@ -395,6 +396,38 @@ export async function saveColorPrefAction(shiftTypeId: string, color: string) {
     .where(and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.userId, userId)));
 
   revalidatePath("/profile");
+  return { ok: true as const };
+}
+
+export async function saveTimePrefAction(
+  shiftTypeId: string,
+  defaultStart: string | null,
+  defaultEnd: string | null,
+) {
+  const userId = await requireUserId();
+  const start = defaultStart?.trim() || null;
+  const end = defaultEnd?.trim() || null;
+
+  await db
+    .insert(shiftTimePrefs)
+    .values({
+      userId,
+      shiftTypeId,
+      defaultStart: start,
+      defaultEnd: end,
+    })
+    .onConflictDoUpdate({
+      target: [shiftTimePrefs.userId, shiftTimePrefs.shiftTypeId],
+      set: { defaultStart: start, defaultEnd: end },
+    });
+
+  await db
+    .update(shiftTypes)
+    .set({ defaultStart: start, defaultEnd: end })
+    .where(and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.userId, userId)));
+
+  revalidatePath("/profile");
+  revalidatePath("/schedule");
   return { ok: true as const };
 }
 

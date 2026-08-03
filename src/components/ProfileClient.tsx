@@ -6,6 +6,7 @@ import { Bell, LogOut, Smartphone } from "lucide-react";
 import {
   saveColorPrefAction,
   savePushSubscriptionAction,
+  saveTimePrefAction,
   setFriendShareAction,
   signOutAction,
   updateProfileAction,
@@ -13,6 +14,11 @@ import {
 import type { Profile, ScheduleShare, ShiftType } from "@/lib/types";
 
 type FriendOpt = { id: string; display_name: string };
+type TimePref = { default_start: string | null; default_end: string | null };
+
+function toTimeInput(value: string | null | undefined) {
+  return value?.slice(0, 5) ?? "";
+}
 
 export function ProfileClient({
   profile: initial,
@@ -31,7 +37,18 @@ export function ProfileClient({
   const [profile, setProfile] = useState(initial);
   const [shares, setShares] = useState(initialShares);
   const [colors, setColors] = useState(initialColors);
+  const [times, setTimes] = useState<Record<string, TimePref>>(() => {
+    const initialTimes: Record<string, TimePref> = {};
+    for (const t of shiftTypes) {
+      initialTimes[t.id] = {
+        default_start: t.default_start,
+        default_end: t.default_end,
+      };
+    }
+    return initialTimes;
+  });
   const [saving, setSaving] = useState(false);
+  const [savingTimes, setSavingTimes] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<{
     prompt: () => Promise<void>;
@@ -84,6 +101,42 @@ export function ProfileClient({
     await saveColorPrefAction(shiftTypeId, color);
   }
 
+  async function saveTimes() {
+    setSavingTimes(true);
+    setMessage(null);
+    const editable = shiftTypes.filter(
+      (t) => !t.is_off && (t.is_system || t.user_id === profile.id),
+    );
+    await Promise.all(
+      editable.map((t) => {
+        const pref = times[t.id];
+        return saveTimePrefAction(
+          t.id,
+          pref?.default_start ?? null,
+          pref?.default_end ?? null,
+        );
+      }),
+    );
+    setSavingTimes(false);
+    setMessage("Default shift times saved");
+    router.refresh();
+  }
+
+  function setTimeField(
+    shiftTypeId: string,
+    field: "default_start" | "default_end",
+    value: string,
+  ) {
+    setTimes((prev) => ({
+      ...prev,
+      [shiftTypeId]: {
+        default_start: prev[shiftTypeId]?.default_start ?? null,
+        default_end: prev[shiftTypeId]?.default_end ?? null,
+        [field]: value || null,
+      },
+    }));
+  }
+
   async function enablePush() {
     try {
       if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
@@ -119,7 +172,7 @@ export function ProfileClient({
           Profile
         </h1>
         <p style={{ margin: "0.35rem 0 0", color: "var(--ink-muted)" }}>
-          Privacy, colors, install & notifications.
+          Privacy, colors, default times, install & notifications.
         </p>
       </header>
 
@@ -213,6 +266,50 @@ export function ProfileClient({
               />
             </label>
           ))}
+      </div>
+
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: "1rem" }}>Default shift times</h2>
+          <p style={{ margin: "0.35rem 0 0", color: "var(--ink-muted)", fontSize: "0.9rem" }}>
+            Used when you pick a shift type or upload a schedule.
+          </p>
+        </div>
+        {shiftTypes
+          .filter((t) => !t.is_off && (t.is_system || t.user_id === profile.id))
+          .map((t) => (
+            <div
+              key={t.id}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr auto auto",
+                gap: "0.5rem",
+                alignItems: "center",
+              }}
+            >
+              <span>{t.label}</span>
+              <input
+                type="time"
+                aria-label={`${t.label} start`}
+                value={toTimeInput(times[t.id]?.default_start)}
+                onChange={(e) => setTimeField(t.id, "default_start", e.target.value)}
+              />
+              <input
+                type="time"
+                aria-label={`${t.label} end`}
+                value={toTimeInput(times[t.id]?.default_end)}
+                onChange={(e) => setTimeField(t.id, "default_end", e.target.value)}
+              />
+            </div>
+          ))}
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={savingTimes}
+          onClick={saveTimes}
+        >
+          {savingTimes ? "Saving…" : "Save default times"}
+        </button>
       </div>
 
       <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.65rem" }}>

@@ -204,14 +204,40 @@ function buildDaysFromChips(
   let kept = 0;
   for (let day = 1; day <= daysInMonth; day++) {
     const family = dayFamily.get(day);
-    if (!family || family === "red") continue;
+    const date = format(new Date(year, monthIndex, day), "yyyy-MM-dd");
+
+    if (!family || family === "red") {
+      days.push({
+        day,
+        date,
+        rawText: family === "red" ? "color:red (left out)" : "empty",
+        shiftKey: "off",
+        startTime: null,
+        endTime: null,
+        confidence: family === "red" ? 0.55 : 0.2,
+      });
+      continue;
+    }
+
     const shiftKey = shiftKeyFromColor(family);
-    if (!shiftKey) continue;
+    if (!shiftKey) {
+      days.push({
+        day,
+        date,
+        rawText: `color:${family}`,
+        shiftKey: "off",
+        startTime: null,
+        endTime: null,
+        confidence: 0.4,
+      });
+      continue;
+    }
+
     kept += 1;
     const hours = defaultHours(shiftKey);
     days.push({
       day,
-      date: format(new Date(year, monthIndex, day), "yyyy-MM-dd"),
+      date,
       rawText: `color:${family}`,
       shiftKey,
       startTime: hours.start,

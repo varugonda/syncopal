@@ -150,6 +150,21 @@ export const shiftColorPrefs = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.shiftTypeId] })],
 );
 
+export const shiftTimePrefs = pgTable(
+  "shift_time_prefs",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    shiftTypeId: uuid("shift_type_id")
+      .notNull()
+      .references(() => shiftTypes.id, { onDelete: "cascade" }),
+    defaultStart: time("default_start"),
+    defaultEnd: time("default_end"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.shiftTypeId] })],
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   shifts: many(shifts),
   friendshipsRequested: many(friendships, { relationName: "requester" }),

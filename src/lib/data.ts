@@ -7,6 +7,7 @@ import {
   groups,
   scheduleShares,
   shiftColorPrefs,
+  shiftTimePrefs,
   shiftTypes,
   shifts,
   users,
@@ -32,7 +33,17 @@ export async function getShiftTypes(userId: string): Promise<ShiftType[]> {
     .select()
     .from(shiftTypes)
     .where(or(eq(shiftTypes.isSystem, true), eq(shiftTypes.userId, userId)));
-  return rows.map(mapShiftType);
+  const timePrefs = await getTimePrefs(userId);
+  return rows.map((row) => {
+    const mapped = mapShiftType(row);
+    const pref = timePrefs[row.id];
+    if (!pref) return mapped;
+    return {
+      ...mapped,
+      default_start: pref.default_start,
+      default_end: pref.default_end,
+    };
+  });
 }
 
 export async function getShiftsForRange(
@@ -174,6 +185,23 @@ export async function getColorPrefs(userId: string): Promise<Record<string, stri
     .where(eq(shiftColorPrefs.userId, userId));
   const map: Record<string, string> = {};
   for (const r of rows) map[r.shiftTypeId] = r.color;
+  return map;
+}
+
+export async function getTimePrefs(
+  userId: string,
+): Promise<Record<string, { default_start: string | null; default_end: string | null }>> {
+  const rows = await db
+    .select()
+    .from(shiftTimePrefs)
+    .where(eq(shiftTimePrefs.userId, userId));
+  const map: Record<string, { default_start: string | null; default_end: string | null }> = {};
+  for (const r of rows) {
+    map[r.shiftTypeId] = {
+      default_start: r.defaultStart,
+      default_end: r.defaultEnd,
+    };
+  }
   return map;
 }
 
