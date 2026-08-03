@@ -108,7 +108,13 @@ export function DaySheet({
           </div>
 
           {!selectedType?.is_off && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+                gap: "0.65rem",
+              }}
+            >
               <div className="field">
                 <label htmlFor="start">Start</label>
                 <input

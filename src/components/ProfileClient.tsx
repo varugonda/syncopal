@@ -282,19 +282,30 @@ export function ProfileClient({
               key={t.id}
               style={{
                 display: "grid",
-                gridTemplateColumns: "1fr auto auto",
-                gap: "0.5rem",
+                gridTemplateColumns: "minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr)",
+                gap: "0.45rem",
                 alignItems: "center",
               }}
             >
-              <span>{t.label}</span>
+              <span
+                style={{
+                  fontSize: "0.9rem",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {t.label}
+              </span>
               <input
+                className="time-input"
                 type="time"
                 aria-label={`${t.label} start`}
                 value={toTimeInput(times[t.id]?.default_start)}
                 onChange={(e) => setTimeField(t.id, "default_start", e.target.value)}
               />
               <input
+                className="time-input"
                 type="time"
                 aria-label={`${t.label} end`}
                 value={toTimeInput(times[t.id]?.default_end)}
