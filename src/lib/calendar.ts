@@ -11,9 +11,15 @@ import {
 } from "date-fns";
 import type { Shift } from "@/lib/types";
 
-export function monthMatrix(anchor: Date): Date[][] {
-  const start = startOfWeek(startOfMonth(anchor), { weekStartsOn: 0 });
-  const end = endOfWeek(endOfMonth(anchor), { weekStartsOn: 0 });
+export type WeekStartsOn = 0 | 1;
+
+export function weekStartsOnFromPref(pref: "sunday" | "monday" | null | undefined): WeekStartsOn {
+  return pref === "monday" ? 1 : 0;
+}
+
+export function monthMatrix(anchor: Date, weekStartsOn: WeekStartsOn = 0): Date[][] {
+  const start = startOfWeek(startOfMonth(anchor), { weekStartsOn });
+  const end = endOfWeek(endOfMonth(anchor), { weekStartsOn });
   const days = eachDayOfInterval({ start, end });
   const weeks: Date[][] = [];
   for (let i = 0; i < days.length; i += 7) {
@@ -22,9 +28,17 @@ export function monthMatrix(anchor: Date): Date[][] {
   return weeks;
 }
 
-export function weekDays(anchor: Date): Date[] {
-  const start = startOfWeek(anchor, { weekStartsOn: 0 });
+export function weekDays(anchor: Date, weekStartsOn: WeekStartsOn = 0): Date[] {
+  const start = startOfWeek(anchor, { weekStartsOn });
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+}
+
+export function dowLabels(weekStartsOn: WeekStartsOn): string[] {
+  const labels = ["S", "M", "T", "W", "T", "F", "S"];
+  if (weekStartsOn === 1) {
+    return [...labels.slice(1), labels[0]!];
+  }
+  return labels;
 }
 
 export function toDateKey(d: Date): string {

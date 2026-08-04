@@ -19,6 +19,7 @@ export function mapUser(u: typeof users.$inferSelect): Profile {
     push_subscription: (u.pushSubscription as PushSubscriptionJSON | null) ?? null,
     default_share_granularity: u.defaultShareGranularity as Profile["default_share_granularity"],
     default_shift_type_id: u.defaultShiftTypeId ?? null,
+    week_starts_on: (u.weekStartsOn === "monday" ? "monday" : "sunday") as Profile["week_starts_on"],
     email: u.email,
   };
 }

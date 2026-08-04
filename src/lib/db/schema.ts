@@ -27,6 +27,8 @@ export const users = pgTable("users", {
     .notNull()
     .default("full"),
   defaultShiftTypeId: uuid("default_shift_type_id"),
+  /** 0 = Sunday, 1 = Monday */
+  weekStartsOn: text("week_starts_on").notNull().default("sunday"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

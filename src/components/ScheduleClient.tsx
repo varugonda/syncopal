@@ -15,10 +15,12 @@ import {
 import {
   deleteShiftAction,
   loadShiftsAction,
+  setWeekStartsOnAction,
   upsertShiftAction,
 } from "@/lib/actions";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import type { Shift, ShiftType } from "@/lib/types";
+import { weekStartsOnFromPref, type WeekStartsOn } from "@/lib/calendar";
 import { endOfMonth, format, startOfMonth, addMonths, subMonths } from "date-fns";
 
 export function ScheduleClient({
@@ -26,17 +28,34 @@ export function ScheduleClient({
   shiftTypes,
   userId,
   defaultShiftTypeId,
+  weekStartsOnPref = "sunday",
 }: {
   initialShifts: Shift[];
   shiftTypes: ShiftType[];
   userId: string;
   defaultShiftTypeId?: string | null;
+  weekStartsOnPref?: "sunday" | "monday";
 }) {
+  const [weekPref, setWeekPref] = useState<"sunday" | "monday">(weekStartsOnPref);
+  const weekStartsOn: WeekStartsOn = weekStartsOnFromPref(weekPref);
   const [month, setMonth] = useState(new Date());
   const [view, setView] = useState<"month" | "week">("month");
   const [shifts, setShifts] = useState(initialShifts);
   const [selected, setSelected] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+
+  useEffect(() => {
+    setWeekPref(weekStartsOnPref);
+  }, [weekStartsOnPref]);
+
+  async function saveWeekPref(next: "sunday" | "monday") {
+    setWeekPref(next);
+    await setWeekStartsOnAction(next);
+  }
+
+  function toggleWeekPref() {
+    void saveWeekPref(weekPref === "monday" ? "sunday" : "monday");
+  }
 
   const load = useCallback(async () => {
     const from = format(startOfMonth(subMonths(month, 1)), "yyyy-MM-dd");
@@ -92,11 +111,16 @@ export function ScheduleClient({
             Schedule
           </h1>
         </div>
-        <div style={{ display: "flex", gap: "0.4rem" }}>
+        <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
           <button
             type="button"
             className="btn btn-secondary"
-            style={{ padding: "0.55rem", background: view === "month" ? "rgba(240,162,2,0.15)" : undefined }}
+            style={{
+              padding: 0,
+              width: 40,
+              height: 40,
+              background: view === "month" ? "rgba(240,162,2,0.15)" : undefined,
+            }}
             onClick={() => setView("month")}
             aria-label="Month view"
           >
@@ -105,11 +129,45 @@ export function ScheduleClient({
           <button
             type="button"
             className="btn btn-secondary"
-            style={{ padding: "0.55rem", background: view === "week" ? "rgba(240,162,2,0.15)" : undefined }}
+            style={{
+              padding: 0,
+              width: 40,
+              height: 40,
+              background: view === "week" ? "rgba(240,162,2,0.15)" : undefined,
+            }}
             onClick={() => setView("week")}
             aria-label="Week view"
           >
             <Rows3 size={18} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{
+              padding: 0,
+              width: 44,
+              height: 40,
+              flexShrink: 0,
+            }}
+            aria-label={`Week starts on ${weekPref === "monday" ? "Monday" : "Sunday"}. Tap to switch.`}
+            aria-pressed={weekPref === "monday"}
+            title={`Week starts ${weekPref === "monday" ? "Monday" : "Sunday"} — tap to toggle`}
+            onClick={toggleWeekPref}
+          >
+            <span
+              style={{
+                display: "block",
+                width: "100%",
+                textAlign: "center",
+                fontSize: "0.72rem",
+                fontWeight: 800,
+                letterSpacing: "0.02em",
+                lineHeight: 1,
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              {weekPref === "monday" ? "Mon" : "Sun"}
+            </span>
           </button>
         </div>
       </header>
@@ -124,6 +182,7 @@ export function ScheduleClient({
         shiftsByDate={map}
         selectedDate={selected}
         view={view}
+        weekStartsOn={weekStartsOn}
         onSelectDate={(key) => {
           setSelected(key);
           setSheetOpen(true);

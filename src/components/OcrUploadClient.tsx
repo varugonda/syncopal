@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { format, getDaysInMonth } from "date-fns";
-import { runScheduleOcr } from "@/lib/ocr/parse-calendar";
+import { runScheduleOcr, type OcrWeekStartsOn } from "@/lib/ocr/parse-calendar";
 import { SCHEDULE_COLOR_LEGEND } from "@/lib/ocr/color-map";
 import { replaceMonthShiftsAction } from "@/lib/actions";
+import { weekStartsOnFromPref } from "@/lib/calendar";
 import type { ParsedOcrDay, ShiftType } from "@/lib/types";
 
 function ensureFullMonth(
@@ -40,21 +41,26 @@ function ensureFullMonth(
 export function OcrUploadClient({
   shiftTypes,
   userId,
+  weekStartsOnPref = "sunday",
 }: {
   shiftTypes: ShiftType[];
   userId: string;
+  weekStartsOnPref?: "sunday" | "monday";
 }) {
   const router = useRouter();
+  const preferred = weekStartsOnFromPref(weekStartsOnPref);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [year, setYear] = useState(new Date().getFullYear());
   const [month, setMonth] = useState(new Date().getMonth());
+  const [weekStartsOn, setWeekStartsOn] = useState<OcrWeekStartsOn>(preferred);
+  const [detectedWeekStart, setDetectedWeekStart] = useState<"Sunday" | "Monday" | null>(null);
+  const [weekStartAmbiguous, setWeekStartAmbiguous] = useState(false);
   const [progress, setProgress] = useState(0);
   const [running, setRunning] = useState(false);
   const [days, setDays] = useState<ParsedOcrDay[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
   const [info, setInfo] = useState<string | null>(null);
 
   const typeByKey = useMemo(() => {
@@ -71,7 +77,7 @@ export function OcrUploadClient({
     return days.filter((d) => d.shiftKey && d.shiftKey !== "off").length;
   }, [days]);
 
-  async function runOcr() {
+  async function runOcr(forceWeekStartsOn?: OcrWeekStartsOn) {
     if (!file) return;
     setRunning(true);
     setError(null);
@@ -79,26 +85,42 @@ export function OcrUploadClient({
     setProgress(0);
     setDays([]);
     try {
-      const parsed = ensureFullMonth(
-        await runScheduleOcr(file, year, month, setProgress),
-        year,
-        month,
-      );
+      const force = forceWeekStartsOn ?? weekStartsOn;
+      const result = await runScheduleOcr(file, year, month, setProgress, {
+        preferredWeekStartsOn: preferred,
+        forceWeekStartsOn: force,
+      });
+      const parsed = ensureFullMonth(result.days, year, month);
       setDays(parsed);
+      setWeekStartsOn(result.weekStartsOn);
+      setDetectedWeekStart(result.weekStartLabel);
+      setWeekStartAmbiguous(result.weekStartAmbiguous);
+
       const kept = parsed.filter((d) => d.shiftKey && d.shiftKey !== "off").length;
       const empty = parsed.length - kept;
-      if (kept === 0) {
-        setError(
-          "No purple, green, or blue days found. Assign shifts to each day below, or try a clearer screenshot.",
+      const notes: string[] = [];
+      notes.push(`Aligned as ${result.weekStartLabel}-start calendar.`);
+      if (result.weekStartAmbiguous) {
+        notes.push(
+          "Sunday vs Monday layout looked similar — confirm week start below and rescan if days look shifted.",
         );
-      } else if (empty > 0) {
-        setInfo(
+      }
+      if (empty > 0) {
+        notes.push(
           `${empty} day${empty === 1 ? "" : "s"} had no recognized shift — shown as Off so you can fill them in.`,
         );
       }
+
+      if (kept === 0) {
+        setError(
+          "No purple, green, or blue days found. Assign shifts to each day below, or try a clearer screenshot. Calendars must start on Sunday or Monday.",
+        );
+      }
+      setInfo(notes.join(" "));
     } catch (err) {
       setError(err instanceof Error ? err.message : "OCR failed");
       setDays([]);
+      setDetectedWeekStart(null);
     } finally {
       setRunning(false);
       setProgress(1);
@@ -122,9 +144,7 @@ export function OcrUploadClient({
             note: d.rawText.startsWith("color:") ? `OCR: ${d.rawText}` : null,
           };
         })
-        .filter(
-          (row): row is NonNullable<typeof row> => row !== null,
-        );
+        .filter((row): row is NonNullable<typeof row> => row !== null);
 
       await replaceMonthShiftsAction(year, month, rows);
       router.push("/schedule");
@@ -147,7 +167,7 @@ export function OcrUploadClient({
           Screenshot upload
         </h1>
         <p style={{ margin: "0.4rem 0 0", color: "var(--ink-muted)" }}>
-          Review every day in the month. Empty or unrecognized days start as Off — assign a type before saving. Saving replaces that month.
+          Screenshots must use a Sunday- or Monday-start week. Empty days start as Off — assign a type before saving.
         </p>
       </header>
 
@@ -183,6 +203,8 @@ export function OcrUploadClient({
               const f = e.target.files?.[0] ?? null;
               setFile(f);
               setDays([]);
+              setDetectedWeekStart(null);
+              setWeekStartAmbiguous(false);
               if (preview) URL.revokeObjectURL(preview);
               setPreview(f ? URL.createObjectURL(f) : null);
             }}
@@ -220,13 +242,48 @@ export function OcrUploadClient({
           </div>
         </div>
 
-        <button type="button" className="btn btn-primary" disabled={!file || running} onClick={runOcr}>
-          {running ? `Reading… ${Math.round(progress * 100)}%` : "Scan schedule"}
-        </button>
+        <div className="field">
+          <label htmlFor="week-start">Week starts on</label>
+          <select
+            id="week-start"
+            value={weekStartsOn}
+            onChange={(e) => setWeekStartsOn(Number(e.target.value) as OcrWeekStartsOn)}
+          >
+            <option value={0}>Sunday</option>
+            <option value={1}>Monday</option>
+          </select>
+          <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
+            Only Sunday- or Monday-start calendars are supported
+            {detectedWeekStart ? ` · last scan used ${detectedWeekStart}` : ""}.
+          </span>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.55rem" }}>
+          <button type="button" className="btn btn-primary" disabled={!file || running} onClick={() => runOcr()}>
+            {running ? `Reading… ${Math.round(progress * 100)}%` : "Scan schedule"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={!file || running || days.length === 0}
+            onClick={() => runOcr(weekStartsOn)}
+          >
+            Rescan with week start
+          </button>
+        </div>
       </div>
 
       {error && <p style={{ color: "var(--danger)", margin: 0 }}>{error}</p>}
-      {info && <p style={{ color: "var(--teal)", margin: 0 }}>{info}</p>}
+      {info && (
+        <p
+          style={{
+            color: weekStartAmbiguous ? "var(--accent-soft)" : "var(--teal)",
+            margin: 0,
+          }}
+        >
+          {info}
+        </p>
+      )}
 
       {days.length > 0 && (
         <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
@@ -242,39 +299,39 @@ export function OcrUploadClient({
               const type = typeByKey.get(d.shiftKey ?? "off");
               const isEmpty = !d.shiftKey || d.shiftKey === "off";
               return (
-              <div
-                key={d.date}
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "2.2rem 1fr",
-                  gap: "0.5rem",
-                  alignItems: "center",
-                  padding: "0.55rem",
-                  borderRadius: 12,
-                  background: "rgba(0,0,0,0.2)",
-                  borderLeft: `3px solid ${type?.color ?? "transparent"}`,
-                  opacity: isEmpty ? 0.85 : 1,
-                }}
-              >
-                <strong>{d.day}</strong>
-                <select
-                  value={d.shiftKey ?? "off"}
-                  onChange={(e) => {
-                    const next = [...days];
-                    next[idx] = { ...d, shiftKey: e.target.value };
-                    setDays(next);
+                <div
+                  key={d.date}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "2.2rem 1fr",
+                    gap: "0.5rem",
+                    alignItems: "center",
+                    padding: "0.55rem",
+                    borderRadius: 12,
+                    background: "rgba(0,0,0,0.2)",
+                    borderLeft: `3px solid ${type?.color ?? "transparent"}`,
+                    opacity: isEmpty ? 0.85 : 1,
                   }}
                 >
-                  {shiftTypes.map((t) => (
-                    <option key={t.id} value={t.key}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-                <span style={{ gridColumn: "2", fontSize: "0.75rem", color: "var(--ink-muted)" }}>
-                  {d.rawText} · {Math.round(d.confidence * 100)}%
-                </span>
-              </div>
+                  <strong>{d.day}</strong>
+                  <select
+                    value={d.shiftKey ?? "off"}
+                    onChange={(e) => {
+                      const next = [...days];
+                      next[idx] = { ...d, shiftKey: e.target.value };
+                      setDays(next);
+                    }}
+                  >
+                    {shiftTypes.map((t) => (
+                      <option key={t.id} value={t.key}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span style={{ gridColumn: "2", fontSize: "0.75rem", color: "var(--ink-muted)" }}>
+                    {d.rawText} · {Math.round(d.confidence * 100)}%
+                  </span>
+                </div>
               );
             })}
           </div>

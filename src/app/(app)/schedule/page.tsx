@@ -20,6 +20,7 @@ export default async function SchedulePage() {
       shiftTypes={shiftTypes}
       userId={session.user.id}
       defaultShiftTypeId={profile?.default_shift_type_id ?? null}
+      weekStartsOnPref={profile?.week_starts_on ?? "sunday"}
     />
   );
 }

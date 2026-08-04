@@ -11,6 +11,7 @@ export type Profile = {
   push_subscription: PushSubscriptionJSON | null;
   default_share_granularity: Exclude<ShareGranularity, "hidden">;
   default_shift_type_id: string | null;
+  week_starts_on: "sunday" | "monday";
   email?: string;
 };
 

@@ -8,6 +8,8 @@ import {
   monthMatrix,
   toDateKey,
   weekDays,
+  dowLabels,
+  type WeekStartsOn,
 } from "@/lib/calendar";
 import type { ComparePerson, Shift } from "@/lib/types";
 
@@ -20,9 +22,8 @@ type Props = {
   view?: "month" | "week";
   comparePeople?: ComparePerson[];
   freeTogetherDates?: Set<string>;
+  weekStartsOn?: WeekStartsOn;
 };
-
-const DOW = ["S", "M", "T", "W", "T", "F", "S"];
 
 export function CalendarMonth({
   month,
@@ -33,9 +34,11 @@ export function CalendarMonth({
   view = "month",
   comparePeople = [],
   freeTogetherDates,
+  weekStartsOn = 0,
 }: Props) {
-  const weeks = view === "month" ? monthMatrix(month) : [weekDays(month)];
+  const weeks = view === "month" ? monthMatrix(month, weekStartsOn) : [weekDays(month, weekStartsOn)];
   const today = new Date();
+  const dow = dowLabels(weekStartsOn);
 
   const shiftPrev = () => {
     const d = new Date(month);
@@ -85,7 +88,7 @@ export function CalendarMonth({
       </div>
 
       <div className="cal-grid" style={{ marginBottom: "0.35rem" }}>
-        {DOW.map((d, i) => (
+        {dow.map((d, i) => (
           <div
             key={`${d}-${i}`}
             style={{

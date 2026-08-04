@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { CalendarMonth } from "@/components/CalendarMonth";
 import { PERSON_COLORS } from "@/lib/shift-dictionary";
 import { findFreeTogetherDays, allOffOnDay } from "@/lib/compare";
-import { shiftsByDate } from "@/lib/calendar";
+import { shiftsByDate, weekStartsOnFromPref, type WeekStartsOn } from "@/lib/calendar";
 import { loadComparePersonAction } from "@/lib/actions";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import type { ComparePerson, Profile } from "@/lib/types";
@@ -28,6 +28,7 @@ export function CompareClient({
   groupMemberIds: string[];
 }) {
   const searchParams = useSearchParams();
+  const weekStartsOn: WeekStartsOn = weekStartsOnFromPref(myProfile.week_starts_on);
   const [month, setMonth] = useState(new Date());
   const [selectedIds, setSelectedIds] = useState<string[]>(() => {
     const set = new Set([...initialSelectedIds, ...groupMemberIds, userId]);
@@ -249,6 +250,7 @@ export function CompareClient({
           shiftsByDate={myMap}
           comparePeople={people}
           freeTogetherDates={showFreeOnly ? freeDates : undefined}
+          weekStartsOn={weekStartsOn}
           onSelectDate={setDayDetail}
         />
       )}

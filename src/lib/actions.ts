@@ -355,6 +355,19 @@ export async function updateProfileAction(input: {
   return { ok: true as const };
 }
 
+export async function setWeekStartsOnAction(weekStartsOn: "sunday" | "monday") {
+  const userId = await requireUserId();
+  await db
+    .update(users)
+    .set({ weekStartsOn, updatedAt: new Date() })
+    .where(eq(users.id, userId));
+  revalidatePath("/schedule");
+  revalidatePath("/compare");
+  revalidatePath("/schedule/upload");
+  revalidatePath("/profile");
+  return { ok: true as const };
+}
+
 export async function setFriendShareAction(
   friendId: string,
   granularity: ShareGranularity,

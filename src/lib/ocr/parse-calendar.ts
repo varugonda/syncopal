@@ -153,7 +153,7 @@ function buildDaysFromChips(
   monthIndex: number,
   weekStartsOn: 0 | 1,
   insetTopFrac: number,
-): { days: ParsedOcrDay[]; score: number } {
+): { days: ParsedOcrDay[]; score: number; weekStartsOn: 0 | 1 } {
   const daysInMonth = getDaysInMonth(new Date(year, monthIndex, 1));
   const firstDow = getDay(startOfMonth(new Date(year, monthIndex, 1)));
   const lead = (firstDow - weekStartsOn + 7) % 7;
@@ -270,24 +270,45 @@ function buildDaysFromChips(
   const ratio = inMonthSolid / Math.max(1, uniqueDays);
   const adjacent = solidInGrid - inMonthSolid;
 
-  // Hospital calendar screenshots use Monday-first columns (M–S).
+  // Prefer the caller's week-start preference slightly; both Sun and Mon are valid.
   const score =
     kept * 2 +
     uniqueDays * 3 +
     alignment * 20 -
     Math.abs(ratio - 1.15) * 30 -
-    adjacent * 2 +
-    (weekStartsOn === 1 ? 5 : 0);
-  return { days, score };
+    adjacent * 2;
+  return { days, score, weekStartsOn };
 }
+
+export type OcrWeekStartsOn = 0 | 1;
+
+export type OcrParseResult = {
+  days: ParsedOcrDay[];
+  weekStartsOn: OcrWeekStartsOn;
+  weekStartLabel: "Sunday" | "Monday";
+  /** True when Sunday vs Monday scores were close — user should confirm. */
+  weekStartAmbiguous: boolean;
+};
 
 export function parseColorCalendarGrid(
   canvas: HTMLCanvasElement,
   year: number,
   monthIndex: number,
-): ParsedOcrDay[] {
+  options?: {
+    preferredWeekStartsOn?: OcrWeekStartsOn;
+    forceWeekStartsOn?: OcrWeekStartsOn;
+  },
+): OcrParseResult {
   const chips = findChips(canvas);
-  if (chips.length === 0) return [];
+  if (chips.length === 0) {
+    const fallback = options?.forceWeekStartsOn ?? options?.preferredWeekStartsOn ?? 1;
+    return {
+      days: [],
+      weekStartsOn: fallback,
+      weekStartLabel: fallback === 1 ? "Monday" : "Sunday",
+      weekStartAmbiguous: false,
+    };
+  }
 
   // Bounds from solid legend chips only — ignore blue selection chrome
   const boundChips = chips.filter((c) => c.family !== "blue");
@@ -331,11 +352,17 @@ export function parseColorCalendarGrid(
     },
   ];
 
-  let best: { days: ParsedOcrDay[]; score: number } | null = null;
+  // Screenshots must be Sunday- or Monday-start calendars only.
+  const weekStartsToTry: OcrWeekStartsOn[] =
+    options?.forceWeekStartsOn != null
+      ? [options.forceWeekStartsOn]
+      : [0, 1];
+
+  let bestSun: { days: ParsedOcrDay[]; score: number; weekStartsOn: OcrWeekStartsOn } | null = null;
+  let bestMon: { days: ParsedOcrDay[]; score: number; weekStartsOn: OcrWeekStartsOn } | null = null;
 
   for (const bounds of candidates) {
-    // Monday-first matches this calendar's M–S header; Sunday is only a fallback.
-    for (const weekStartsOn of [1, 0] as const) {
+    for (const weekStartsOn of weekStartsToTry) {
       for (const insetTop of [0, 0.04, 0.08, 0.12, 0.16, 0.2]) {
         const result = buildDaysFromChips(
           chips,
@@ -345,12 +372,42 @@ export function parseColorCalendarGrid(
           weekStartsOn,
           insetTop,
         );
-        if (!best || result.score > best.score) best = result;
+        const preferredBoost =
+          options?.preferredWeekStartsOn === weekStartsOn ? 4 : 0;
+        const scored = {
+          ...result,
+          score: result.score + preferredBoost,
+        };
+        if (weekStartsOn === 0) {
+          if (!bestSun || scored.score > bestSun.score) bestSun = scored;
+        } else if (!bestMon || scored.score > bestMon.score) {
+          bestMon = scored;
+        }
       }
     }
   }
 
-  return best?.days ?? [];
+  const best =
+    !bestSun ? bestMon :
+    !bestMon ? bestSun :
+    bestMon.score >= bestSun.score ? bestMon : bestSun;
+
+  const weekStartsOn = (best?.weekStartsOn ?? options?.preferredWeekStartsOn ?? 1) as OcrWeekStartsOn;
+  const sunScore = bestSun?.score ?? Number.NEGATIVE_INFINITY;
+  const monScore = bestMon?.score ?? Number.NEGATIVE_INFINITY;
+  const gap = Math.abs(sunScore - monScore);
+  const weekStartAmbiguous =
+    options?.forceWeekStartsOn == null &&
+    Number.isFinite(sunScore) &&
+    Number.isFinite(monScore) &&
+    gap < 8;
+
+  return {
+    days: best?.days ?? [],
+    weekStartsOn,
+    weekStartLabel: weekStartsOn === 1 ? "Monday" : "Sunday",
+    weekStartAmbiguous,
+  };
 }
 
 export async function runScheduleOcr(
@@ -358,11 +415,15 @@ export async function runScheduleOcr(
   year: number,
   monthIndex: number,
   onProgress?: (p: number) => void,
-): Promise<ParsedOcrDay[]> {
+  options?: {
+    preferredWeekStartsOn?: OcrWeekStartsOn;
+    forceWeekStartsOn?: OcrWeekStartsOn;
+  },
+): Promise<OcrParseResult> {
   onProgress?.(0.2);
   const canvas = await loadImageToCanvas(imageSource);
   onProgress?.(0.55);
-  const days = parseColorCalendarGrid(canvas, year, monthIndex);
+  const result = parseColorCalendarGrid(canvas, year, monthIndex, options);
   onProgress?.(1);
-  return days;
+  return result;
 }
