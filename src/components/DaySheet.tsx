@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { TimeInput } from "@/components/TimeInput";
 import type { Shift, ShiftType } from "@/lib/types";
@@ -36,6 +37,11 @@ export function DaySheet({
   const [end, setEnd] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -52,11 +58,20 @@ export function DaySheet({
     setNote(shift?.note ?? "");
   }, [open, shift, shiftTypes, defaultShiftTypeId]);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
+  if (!open || !mounted) return null;
 
   const selectedType = shiftTypes.find((t) => t.id === typeId);
 
-  return (
+  return createPortal(
     <>
       <div className="sheet-backdrop" onClick={onClose} />
       <div className="sheet" role="dialog" aria-modal="true">
@@ -189,6 +204,7 @@ export function DaySheet({
           )}
         </div>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }

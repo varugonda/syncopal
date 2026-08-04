@@ -1,7 +1,7 @@
 {
   "name": "Syncopal",
   "short_name": "Syncopal",
-  "description": "Compare nurse schedules with friends",
+  "description": "Compare schedules with multiple friends at once. Upload your roster, find free days together, and stay in sync with your unit.",
   "start_url": "/home",
   "display": "standalone",
   "background_color": "#071f1c",

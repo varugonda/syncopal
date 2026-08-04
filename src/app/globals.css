@@ -293,7 +293,7 @@ textarea {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.55);
-  z-index: 50;
+  z-index: 80;
   animation: fadeIn 0.2s ease;
 }
 
@@ -303,15 +303,17 @@ textarea {
   transform: translateX(-50%);
   bottom: 0;
   width: min(480px, 100%);
-  max-height: 88dvh;
+  max-height: min(88dvh, calc(100dvh - 0.5rem));
   overflow: auto;
   background: #103936;
   border-radius: 24px 24px 0 0;
   border: 1px solid var(--line);
   border-bottom: none;
-  padding: 1rem 1rem max(1.25rem, var(--safe-bottom));
-  z-index: 51;
+  /* Clear home indicator; sheet sits above the bottom nav via z-index */
+  padding: 1rem 1rem calc(1.25rem + var(--safe-bottom));
+  z-index: 81;
   animation: slideUp 0.25s ease;
+  -webkit-overflow-scrolling: touch;
 }
 
 @keyframes fadeIn {
