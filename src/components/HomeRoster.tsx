@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { findFreeTogetherDays } from "@/lib/compare";
-import type { ComparePerson, Shift } from "@/lib/types";
+import type { Shift } from "@/lib/types";
 
 function localTodayKey() {
   // Device-local calendar date (not UTC server date)
@@ -24,15 +23,7 @@ function todayStatusLabel(shift: Shift | undefined) {
   return shift.shift_type?.label ?? "Shift";
 }
 
-export function HomeRoster({
-  myShifts,
-  people,
-  rangeTo,
-}: {
-  myShifts: Shift[];
-  people: ComparePerson[];
-  rangeTo: string;
-}) {
+export function HomeRoster({ myShifts }: { myShifts: Shift[] }) {
   const [todayKey, setTodayKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -51,17 +42,11 @@ export function HomeRoster({
       .slice(0, 4);
   }, [myShifts, todayKey]);
 
-  const freeTogether = useMemo(() => {
-    if (!todayKey || people.length < 2) return [];
-    return findFreeTogetherDays(people, todayKey, rangeTo, people.length).slice(0, 5);
-  }, [people, todayKey, rangeTo]);
-
   return (
     <>
       <section className="panel" style={{ padding: "1rem" }}>
         <h2 style={{ margin: "0 0 0.65rem", fontSize: "1.05rem" }}>Today</h2>
         <p style={{ margin: 0 }}>
-          You&apos;re{" "}
           <strong>{todayKey ? todayStatusLabel(todayShift) : "…"}</strong>
           {todayShift?.start_time
             ? ` · ${todayShift.start_time.slice(0, 5)}–${todayShift.end_time?.slice(0, 5)}`
@@ -110,37 +95,6 @@ export function HomeRoster({
               </span>
             </div>
           ))
-        )}
-      </section>
-
-      <section className="panel" style={{ padding: "1rem", display: "grid", gap: "0.7rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-          <h2 style={{ margin: 0, fontSize: "1.05rem" }}>Free together</h2>
-          <Link href="/compare" style={{ color: "var(--accent-soft)", fontSize: "0.85rem" }}>
-            Compare
-          </Link>
-        </div>
-        {people.length < 2 ? (
-          <p style={{ margin: 0, color: "var(--ink-muted)" }}>
-            Add friends to see shared days off.{" "}
-            <Link href="/friends" style={{ color: "var(--teal)" }}>
-              Invite crew
-            </Link>
-          </p>
-        ) : !todayKey ? (
-          <p style={{ margin: 0, color: "var(--ink-muted)" }}>Loading…</p>
-        ) : freeTogether.length === 0 ? (
-          <p style={{ margin: 0, color: "var(--ink-muted)" }}>
-            No fully shared free days in range — try compare filters.
-          </p>
-        ) : (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-            {freeTogether.map((d) => (
-              <span key={d} className="chip" style={{ borderColor: "var(--teal)" }}>
-                {format(parseISO(d), "MMM d")}
-              </span>
-            ))}
-          </div>
         )}
       </section>
     </>

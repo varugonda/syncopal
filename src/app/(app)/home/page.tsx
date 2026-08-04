@@ -1,14 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import {
-  getFriendshipsForUser,
-  getMonthWindow,
-  getProfile,
-  getShiftsForRange,
-} from "@/lib/data";
-import type { ComparePerson } from "@/lib/types";
-import { PERSON_COLORS } from "@/lib/shift-dictionary";
-import { canViewSchedule } from "@/lib/permissions";
+import { getMonthWindow, getProfile, getShiftsForRange } from "@/lib/data";
 import { HomeRoster } from "@/components/HomeRoster";
 
 export default async function HomePage() {
@@ -19,38 +11,6 @@ export default async function HomePage() {
 
   const { from, to } = await getMonthWindow(new Date());
   const myShifts = await getShiftsForRange(session.user.id, from, to);
-
-  const rows = await getFriendshipsForUser(session.user.id);
-  const friendProfiles = rows
-    .filter((f) => f.friendship.status === "accepted")
-    .map((f) =>
-      f.friendship.requester_id === session.user.id ? f.addressee : f.requester,
-    )
-    .slice(0, 4);
-
-  const people: ComparePerson[] = [
-    {
-      id: session.user.id,
-      display_name: profile.display_name,
-      color: PERSON_COLORS[0],
-      shifts: myShifts,
-      granularity: "full",
-    },
-  ];
-
-  for (let i = 0; i < friendProfiles.length; i++) {
-    const fp = friendProfiles[i];
-    const allowed = await canViewSchedule(fp.id, session.user.id);
-    if (!allowed) continue;
-    const shifts = await getShiftsForRange(fp.id, from, to);
-    people.push({
-      id: fp.id,
-      display_name: fp.display_name,
-      color: PERSON_COLORS[(i + 1) % PERSON_COLORS.length],
-      shifts,
-      granularity: "full",
-    });
-  }
 
   return (
     <div style={{ display: "grid", gap: "1.15rem" }}>
@@ -66,7 +26,7 @@ export default async function HomePage() {
         </p>
       </header>
 
-      <HomeRoster myShifts={myShifts} people={people} rangeTo={to} />
+      <HomeRoster myShifts={myShifts} />
     </div>
   );
 }
