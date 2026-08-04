@@ -3,10 +3,12 @@
  * - Purple ≈ rgb(169,115,207) → nights
  * - Green  ≈ rgb(110,144,119) muted → vacation
  * - Blue   → educational class / day shift
- * - Red/coral ≈ rgb(244,73,117) → leave out (solid)
- * - Half-color / half-white chips → pending (any family)
+ * - Solid red/coral ≈ rgb(244,73,117) → leave out
+ * - Half-color / half-white (incl. half-red) → pending
  *
  * Colors are small squares inside each day cell, NOT full cell fills.
+ * Note: on white weekday cells the white half of a pending chip can look
+ * "solid"; weekends make the split obvious against gray.
  */
 
 export type ScheduleColorFamily = "purple" | "green" | "blue" | "red" | "none";

@@ -173,29 +173,44 @@ function findChips(canvas: HTMLCanvasElement): Chip[] {
     return true;
   });
 
-  // Solid chips are roughly square; pending chips are ~half-width (color | white).
+  // Solid chips are roughly square. Pending chips are half-color | half-white
+  // (tall narrow bars). On white weekday cells the white half is invisible, so
+  // red "solid" leave chips are often still half-filled pending requests.
   const squares = filtered.filter(
     (c) =>
       c.family !== "blue" &&
       c.bw / c.bh >= 0.7 &&
       c.bw / c.bh <= 1.4,
   );
-  const squareWidths = squares.map((c) => c.bw).sort((a, b) => a - b);
+  const blueSquares = filtered.filter(
+    (c) =>
+      c.family === "blue" &&
+      c.bw / c.bh >= 0.7 &&
+      c.bw / c.bh <= 1.4 &&
+      c.density >= 0.45,
+  );
+  const squareWidths = [
+    ...squares.map((c) => c.bw),
+    ...blueSquares.map((c) => c.bw),
+  ].sort((a, b) => a - b);
+  const heightRefs = filtered
+    .filter((c) => c.family !== "blue")
+    .map((c) => c.bh)
+    .sort((a, b) => a - b);
   const solidW =
     squareWidths.length > 0
       ? squareWidths[Math.floor(squareWidths.length / 2)]!
-      : Math.max(
-          12,
-          ...filtered.filter((c) => c.family === "purple").map((c) => c.bw),
-          0,
-        );
+      : heightRefs.length > 0
+        ? heightRefs[Math.floor(heightRefs.length / 2)]!
+        : 14;
 
   return filtered.map((c) => {
-    const pending =
-      c.family !== "blue" &&
-      c.bw <= solidW * 0.55 &&
-      c.bh >= solidW * 0.55;
-    return { ...c, pending };
+    if (c.family === "blue") return { ...c, pending: false };
+    const aspect = c.bw / Math.max(1, c.bh);
+    // Tall half-bar (color | white), including half-red leave requests
+    const halfByAspect = aspect <= 0.55 && c.bh >= solidW * 0.55;
+    const halfByWidth = c.bw <= solidW * 0.55 && c.bh >= solidW * 0.55;
+    return { ...c, pending: halfByAspect || halfByWidth };
   });
 }
 
@@ -267,6 +282,7 @@ function daysFromFamilyMap(
       continue;
     }
 
+    // Solid red only — half-red already handled as pending above
     if (hit.family === "red") {
       days.push({
         day,
