@@ -17,6 +17,7 @@ export const SHIFT_SYNONYMS: Record<string, string[]> = {
   off: ["off", "offday", "off-day", "x", "free", "—", "-", ""],
   on_call: ["oncall", "on-call", "oc", "call"],
   vacation: ["vacation", "pto", "pto/vac", "vac", "leave"],
+  pending: ["pending", "requested", "request", "awaiting"],
   sick: ["sick", "callout", "call-out", "fmla"],
   education: ["education", "edu", "ce", "class", "training", "orient"],
 };

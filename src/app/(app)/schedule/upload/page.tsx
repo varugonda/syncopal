@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { OcrUploadClient } from "@/components/OcrUploadClient";
 import { auth } from "@/lib/auth";
 import { getProfile, getShiftTypes } from "@/lib/data";
+import { canViewOcrDebug } from "@/lib/ocr-debug";
 
 export default async function UploadPage() {
   const session = await auth();
@@ -15,6 +16,7 @@ export default async function UploadPage() {
       shiftTypes={shiftTypes}
       userId={session.user.id}
       weekStartsOnPref={profile?.week_starts_on ?? "sunday"}
+      showOcrDebug={canViewOcrDebug(profile?.email, profile?.display_name)}
     />
   );
 }

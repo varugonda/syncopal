@@ -14,19 +14,41 @@ type Chip = {
   family: Exclude<ScheduleColorFamily, "none">;
   n: number;
   density: number;
+  bw: number;
+  bh: number;
+  pending: boolean;
 };
 
 function defaultHours(key: string): { start: string | null; end: string | null } {
   if (key === "night") return { start: "19:00", end: "07:00" };
   if (key === "day" || key === "education") return { start: "07:00", end: "19:00" };
-  if (key === "vacation" || key === "off") return { start: null, end: null };
+  if (key === "vacation" || key === "off" || key === "pending") {
+    return { start: null, end: null };
+  }
   return { start: "07:00", end: "19:00" };
+}
+
+/** 1-D mean-shift style clustering for chip row/column centers. */
+function cluster1d(values: number[], tol: number): number[] {
+  if (values.length === 0) return [];
+  const sorted = [...values].sort((a, b) => a - b);
+  const groups: { vals: number[]; mean: number }[] = [];
+  for (const v of sorted) {
+    const g = groups[groups.length - 1];
+    if (g && v - g.mean < tol) {
+      g.vals.push(v);
+      g.mean = g.vals.reduce((a, b) => a + b, 0) / g.vals.length;
+    } else {
+      groups.push({ vals: [v], mean: v });
+    }
+  }
+  return groups.map((g) => g.mean);
 }
 
 /**
  * Find small purple/green/blue/red color chips by clustering chromatic pixels.
  * This calendar paints tiny squares — not full day-cell fills.
- * Ignores "today" blue selection rings and weekend gray cell fills.
+ * Half-color / half-white chips are marked pending.
  */
 function findChips(canvas: HTMLCanvasElement): Chip[] {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -64,7 +86,7 @@ function findChips(canvas: HTMLCanvasElement): Chip[] {
 
   // Cluster points into chips
   const used = new Array(points.length).fill(false);
-  const raw: Chip[] = [];
+  const raw: Omit<Chip, "pending">[] = [];
   const radius = Math.max(14, Math.min(canvas.width, canvas.height) * 0.035);
 
   for (let i = 0; i < points.length; i++) {
@@ -117,16 +139,19 @@ function findChips(canvas: HTMLCanvasElement): Chip[] {
     const bh = Math.max(step, maxY - minY);
     const expected = Math.max(1, Math.ceil(bw / step + 1) * Math.ceil(bh / step + 1));
     const density = n / expected;
-    raw.push({ x: sx / n, y: sy / n, family, n, density });
+    raw.push({ x: sx / n, y: sy / n, family, n, density, bw, bh });
   }
 
   // Solid legend chips are compact squares. The "today" highlight is a hollow
   // blue rectangle around the cell — large bbox, low fill density.
-  const solid = raw.filter((c) => c.family !== "blue");
-  const solidNs = solid.map((c) => c.n).sort((a, b) => a - b);
-  const medianN =
-    solidNs.length > 0 ? solidNs[Math.floor(solidNs.length / 2)]! : 40;
-  const solidYs = solid.map((c) => c.y).sort((a, b) => a - b);
+  // Size reference from roughly-square non-blue chips so pending half-chips
+  // don't drag the median down and reject real blue day chips.
+  const nonBlue = raw.filter((c) => c.family !== "blue");
+  const squareRefs = nonBlue.filter((c) => c.bw / c.bh >= 0.7 && c.bw / c.bh <= 1.4);
+  const refPool = squareRefs.length >= 3 ? squareRefs : nonBlue;
+  const refNs = refPool.map((c) => c.n).sort((a, b) => a - b);
+  const medianN = refNs.length > 0 ? refNs[Math.floor(refNs.length / 2)]! : 40;
+  const solidYs = nonBlue.map((c) => c.y).sort((a, b) => a - b);
   const yLo =
     solidYs.length > 0
       ? solidYs[Math.floor(solidYs.length * 0.05)]!
@@ -136,14 +161,279 @@ function findChips(canvas: HTMLCanvasElement): Chip[] {
       ? solidYs[Math.min(solidYs.length - 1, Math.floor(solidYs.length * 0.95))]!
       : canvas.height;
 
-  return raw.filter((c) => {
+  const filtered = raw.filter((c) => {
     if (c.family !== "blue") return true;
-    // Drop selection rings (hollow) and toolbar blues (above the chip band)
-    if (c.density < 0.35) return false;
-    if (c.n < medianN * 0.45 || c.n > medianN * 1.6) return false;
+    // Drop selection rings (hollow / huge) and toolbar blues (above the chip band)
+    if (c.density < 0.45) return false;
+    const aspect = c.bw / Math.max(1, c.bh);
+    if (aspect < 0.55 || aspect > 1.85) return false;
+    // Allow a wider n band — phone screenshots have many more sample points
+    if (c.n < medianN * 0.3 || c.n > medianN * 2.5) return false;
     if (c.y < yLo - 20 || c.y > yHi + 20) return false;
     return true;
   });
+
+  // Solid chips are roughly square; pending chips are ~half-width (color | white).
+  const squares = filtered.filter(
+    (c) =>
+      c.family !== "blue" &&
+      c.bw / c.bh >= 0.7 &&
+      c.bw / c.bh <= 1.4,
+  );
+  const squareWidths = squares.map((c) => c.bw).sort((a, b) => a - b);
+  const solidW =
+    squareWidths.length > 0
+      ? squareWidths[Math.floor(squareWidths.length / 2)]!
+      : Math.max(
+          12,
+          ...filtered.filter((c) => c.family === "purple").map((c) => c.bw),
+          0,
+        );
+
+  return filtered.map((c) => {
+    const pending =
+      c.family !== "blue" &&
+      c.bw <= solidW * 0.55 &&
+      c.bh >= solidW * 0.55;
+    return { ...c, pending };
+  });
+}
+
+type DayHit = { family: Chip["family"]; pending: boolean };
+
+function assignChipToDay(
+  dayFamily: Map<number, DayHit>,
+  day: number,
+  chip: Chip,
+) {
+  const prev = dayFamily.get(day);
+  if (!prev) {
+    dayFamily.set(day, { family: chip.family, pending: chip.pending });
+    return;
+  }
+  // Pending (half chip) wins over solid of same/lower priority — it's the
+  // explicit request marker. Otherwise: red > purple/green > blue.
+  const rank: Record<Chip["family"], number> = {
+    red: 3,
+    purple: 2,
+    green: 2,
+    blue: 0,
+  };
+  if (chip.pending && !prev.pending) {
+    dayFamily.set(day, { family: chip.family, pending: true });
+    return;
+  }
+  if (!chip.pending && prev.pending) return;
+  if (rank[chip.family] > rank[prev.family]) {
+    dayFamily.set(day, { family: chip.family, pending: chip.pending });
+  }
+}
+
+function daysFromFamilyMap(
+  dayFamily: Map<number, DayHit>,
+  year: number,
+  monthIndex: number,
+): ParsedOcrDay[] {
+  const daysInMonth = getDaysInMonth(new Date(year, monthIndex, 1));
+  const days: ParsedOcrDay[] = [];
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const hit = dayFamily.get(day);
+    const date = format(new Date(year, monthIndex, day), "yyyy-MM-dd");
+
+    if (!hit) {
+      days.push({
+        day,
+        date,
+        rawText: "empty",
+        shiftKey: "off",
+        startTime: null,
+        endTime: null,
+        confidence: 0.2,
+      });
+      continue;
+    }
+
+    if (hit.pending) {
+      days.push({
+        day,
+        date,
+        rawText: `color:${hit.family} (pending half-chip)`,
+        shiftKey: "pending",
+        startTime: null,
+        endTime: null,
+        confidence: 0.9,
+      });
+      continue;
+    }
+
+    if (hit.family === "red") {
+      days.push({
+        day,
+        date,
+        rawText: "color:red (left out)",
+        shiftKey: "off",
+        startTime: null,
+        endTime: null,
+        confidence: 0.55,
+      });
+      continue;
+    }
+
+    const shiftKey = shiftKeyFromColor(hit.family);
+    if (!shiftKey) {
+      days.push({
+        day,
+        date,
+        rawText: `color:${hit.family}`,
+        shiftKey: "off",
+        startTime: null,
+        endTime: null,
+        confidence: 0.4,
+      });
+      continue;
+    }
+
+    const hours = defaultHours(shiftKey);
+    days.push({
+      day,
+      date,
+      rawText: `color:${hit.family}`,
+      shiftKey,
+      startTime: hours.start,
+      endTime: hours.end,
+      confidence: 0.92,
+    });
+  }
+
+  return days;
+}
+
+function scoreDayMap(
+  dayFamily: Map<number, DayHit>,
+  chips: Chip[],
+  daysInMonth: number,
+  nearestDay: (chip: Chip) => number | null,
+): number {
+  let inMonth = 0;
+  let adjacent = 0;
+  for (const c of chips) {
+    const day = nearestDay(c);
+    if (day == null) continue;
+    if (day >= 1 && day <= daysInMonth) inMonth += 1;
+    else adjacent += 1;
+  }
+  const unique = dayFamily.size;
+  // Prefer almost every chip landing on a unique in-month day
+  return inMonth * 5 + unique * 3 - adjacent * 8 - Math.abs(inMonth - unique) * 10;
+}
+
+/**
+ * Map chips via clustered row/column centers — more reliable than a uniform
+ * grid when header padding / selection chrome skews bounding boxes.
+ */
+function buildDaysFromClusters(
+  chips: Chip[],
+  year: number,
+  monthIndex: number,
+  weekStartsOn: 0 | 1,
+): { days: ParsedOcrDay[]; score: number; weekStartsOn: 0 | 1 } | null {
+  const solid = chips.filter((c) => c.family !== "blue");
+  // Include compact blue day chips in geometry so columns that only have a
+  // blue shift (e.g. Sep 17) still anchor correctly.
+  const geometry = chips.length >= 4 ? chips : solid;
+  if (geometry.length < 4) return null;
+
+  const canvasW = Math.max(...geometry.map((c) => c.x), 1);
+  const canvasH = Math.max(...geometry.map((c) => c.y), 1);
+  const colCenters = cluster1d(
+    geometry.map((c) => c.x),
+    canvasW * 0.06,
+  );
+  const rowCenters = cluster1d(
+    geometry.map((c) => c.y),
+    canvasH * 0.045,
+  );
+  if (colCenters.length < 3 || rowCenters.length < 2) return null;
+
+  const gapX =
+    colCenters.length > 1
+      ? (colCenters[colCenters.length - 1]! - colCenters[0]!) /
+        (colCenters.length - 1)
+      : canvasW / 7;
+  const gapY =
+    rowCenters.length > 1
+      ? (rowCenters[rowCenters.length - 1]! - rowCenters[0]!) /
+        (rowCenters.length - 1)
+      : canvasH / 5;
+
+  // Align a full 7-column grid to the detected column centers
+  let bestCols: number[] = [];
+  let bestColScore = Number.POSITIVE_INFINITY;
+  for (const origin of [
+    colCenters[0]! - gapX,
+    colCenters[0]!,
+    colCenters[0]! - 2 * gapX,
+  ]) {
+    for (const g of [
+      gapX,
+      (colCenters[colCenters.length - 1]! - colCenters[0]!) / 6,
+    ]) {
+      const cols = Array.from({ length: 7 }, (_, i) => origin + i * g);
+      let sc = 0;
+      for (const cx of colCenters) {
+        sc += Math.min(...cols.map((c) => Math.abs(c - cx)));
+      }
+      if (sc < bestColScore) {
+        bestColScore = sc;
+        bestCols = cols;
+      }
+    }
+  }
+
+  const daysInMonth = getDaysInMonth(new Date(year, monthIndex, 1));
+  const firstDow = getDay(startOfMonth(new Date(year, monthIndex, 1)));
+  const lead = (firstDow - weekStartsOn + 7) % 7;
+  const nRows = Math.ceil((lead + daysInMonth) / 7);
+  const fullRows = Array.from({ length: nRows }, (_, i) => {
+    if (i < rowCenters.length) return rowCenters[i]!;
+    return rowCenters[0]! + i * gapY;
+  });
+
+  const nearestDay = (chip: Chip): number | null => {
+    let bestC = 0;
+    let bestCd = Number.POSITIVE_INFINITY;
+    let bestR = 0;
+    let bestRd = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < bestCols.length; i++) {
+      const d = Math.abs(chip.x - bestCols[i]!);
+      if (d < bestCd) {
+        bestCd = d;
+        bestC = i;
+      }
+    }
+    for (let i = 0; i < fullRows.length; i++) {
+      const d = Math.abs(chip.y - fullRows[i]!);
+      if (d < bestRd) {
+        bestRd = d;
+        bestR = i;
+      }
+    }
+    if (bestCd > gapX * 0.55 || bestRd > gapY * 0.55) return null;
+    return bestR * 7 + bestC - lead + 1;
+  };
+
+  // Solid blue day chips (selection rings already removed in findChips)
+  const dayFamily = new Map<number, DayHit>();
+  for (const chip of chips) {
+    const day = nearestDay(chip);
+    if (day == null || day < 1 || day > daysInMonth) continue;
+    assignChipToDay(dayFamily, day, chip);
+  }
+
+  const days = daysFromFamilyMap(dayFamily, year, monthIndex);
+  const score = scoreDayMap(dayFamily, chips, daysInMonth, nearestDay);
+  return { days, score, weekStartsOn };
 }
 
 function buildDaysFromChips(
@@ -167,7 +457,7 @@ function buildDaysFromChips(
   const cellW = gridW / cols;
   const cellH = gridH / rows;
 
-  const dayFamily = new Map<number, Chip["family"]>();
+  const dayFamily = new Map<number, DayHit>();
 
   for (const chip of chips) {
     if (
@@ -182,101 +472,21 @@ function buildDaysFromChips(
     const row = Math.min(rows - 1, Math.max(0, Math.floor((chip.y - top) / cellH)));
     const cellIndex = row * cols + col;
     const day = cellIndex - lead + 1;
-    if (day < 1 || day > daysInMonth) continue; // adjacent month
-    const prev = dayFamily.get(day);
-    if (!prev) {
-      dayFamily.set(day, chip.family);
-      continue;
-    }
-    // Priority: red (leave-out marker) > purple/green > blue (UI selection rings)
-    const rank: Record<Chip["family"], number> = {
-      red: 3,
-      purple: 2,
-      green: 2,
-      blue: 0,
-    };
-    if (rank[chip.family] > rank[prev]) {
-      dayFamily.set(day, chip.family);
-    }
+    if (day < 1 || day > daysInMonth) continue;
+    assignChipToDay(dayFamily, day, chip);
   }
 
-  const days: ParsedOcrDay[] = [];
-  let kept = 0;
-  for (let day = 1; day <= daysInMonth; day++) {
-    const family = dayFamily.get(day);
-    const date = format(new Date(year, monthIndex, day), "yyyy-MM-dd");
-
-    if (!family || family === "red") {
-      days.push({
-        day,
-        date,
-        rawText: family === "red" ? "color:red (left out)" : "empty",
-        shiftKey: "off",
-        startTime: null,
-        endTime: null,
-        confidence: family === "red" ? 0.55 : 0.2,
-      });
-      continue;
-    }
-
-    const shiftKey = shiftKeyFromColor(family);
-    if (!shiftKey) {
-      days.push({
-        day,
-        date,
-        rawText: `color:${family}`,
-        shiftKey: "off",
-        startTime: null,
-        endTime: null,
-        confidence: 0.4,
-      });
-      continue;
-    }
-
-    kept += 1;
-    const hours = defaultHours(shiftKey);
-    days.push({
-      day,
-      date,
-      rawText: `color:${family}`,
-      shiftKey,
-      startTime: hours.start,
-      endTime: hours.end,
-      confidence: 0.92,
-    });
-  }
-
-  // Prefer grids where chips sit near cell centers (wrong week-start shifts them to edges)
-  let alignment = 0;
-  let solidInGrid = 0;
-  let inMonthSolid = 0;
-  for (const c of chips) {
-    if (c.family === "blue") continue;
+  const nearestDay = (c: Chip): number | null => {
     if (c.x < bounds.x0 || c.x > bounds.x1 || c.y < top || c.y > bounds.y1) {
-      continue;
+      return null;
     }
-    solidInGrid += 1;
-    const fx = (c.x - bounds.x0) / cellW;
-    const fy = (c.y - top) / cellH;
-    const col = Math.floor(fx);
-    const row = Math.floor(fy);
-    const day = row * cols + col - lead + 1;
-    const dist = Math.hypot((fx % 1) - 0.5, (fy % 1) - 0.55);
-    alignment -= dist;
-    if (day >= 1 && day <= daysInMonth) inMonthSolid += 1;
-  }
+    const col = Math.min(cols - 1, Math.max(0, Math.floor((c.x - bounds.x0) / cellW)));
+    const row = Math.min(rows - 1, Math.max(0, Math.floor((c.y - top) / cellH)));
+    return row * cols + col - lead + 1;
+  };
 
-  const uniqueDays = dayFamily.size;
-  const ratio = inMonthSolid / Math.max(1, uniqueDays);
-  const adjacent = solidInGrid - inMonthSolid;
-
-  // Prefer the caller's week-start preference slightly; both Sun and Mon are valid.
-  const score =
-    kept * 2 +
-    uniqueDays * 3 +
-    alignment * 20 -
-    Math.abs(ratio - 1.15) * 30 -
-    adjacent * 2;
+  const days = daysFromFamilyMap(dayFamily, year, monthIndex);
+  const score = scoreDayMap(dayFamily, chips, daysInMonth, nearestDay);
   return { days, score, weekStartsOn };
 }
 
@@ -353,40 +563,66 @@ export function parseColorCalendarGrid(
   ];
 
   // Screenshots must be Sunday- or Monday-start calendars only.
+  // Prefer / force the user's saved week-start preference.
   const weekStartsToTry: OcrWeekStartsOn[] =
     options?.forceWeekStartsOn != null
       ? [options.forceWeekStartsOn]
-      : [0, 1];
+      : options?.preferredWeekStartsOn != null
+        ? [options.preferredWeekStartsOn, options.preferredWeekStartsOn === 1 ? 0 : 1]
+        : [0, 1];
 
-  let bestSun: { days: ParsedOcrDay[]; score: number; weekStartsOn: OcrWeekStartsOn } | null = null;
-  let bestMon: { days: ParsedOcrDay[]; score: number; weekStartsOn: OcrWeekStartsOn } | null = null;
+  type Scored = { days: ParsedOcrDay[]; score: number; weekStartsOn: OcrWeekStartsOn };
+  const bestByWeek: { sun: Scored | null; mon: Scored | null } = {
+    sun: null,
+    mon: null,
+  };
 
-  for (const bounds of candidates) {
-    for (const weekStartsOn of weekStartsToTry) {
-      for (const insetTop of [0, 0.04, 0.08, 0.12, 0.16, 0.2]) {
-        const result = buildDaysFromChips(
-          chips,
-          bounds,
-          year,
-          monthIndex,
-          weekStartsOn,
-          insetTop,
-        );
-        const preferredBoost =
-          options?.preferredWeekStartsOn === weekStartsOn ? 4 : 0;
-        const scored = {
-          ...result,
-          score: result.score + preferredBoost,
-        };
-        if (weekStartsOn === 0) {
-          if (!bestSun || scored.score > bestSun.score) bestSun = scored;
-        } else if (!bestMon || scored.score > bestMon.score) {
-          bestMon = scored;
+  const consider = (scored: Scored) => {
+    const preferredBoost =
+      options?.preferredWeekStartsOn === scored.weekStartsOn ? 4 : 0;
+    const withBoost = { ...scored, score: scored.score + preferredBoost };
+    if (scored.weekStartsOn === 0) {
+      if (!bestByWeek.sun || withBoost.score > bestByWeek.sun.score) {
+        bestByWeek.sun = withBoost;
+      }
+    } else if (!bestByWeek.mon || withBoost.score > bestByWeek.mon.score) {
+      bestByWeek.mon = withBoost;
+    }
+  };
+
+  // Prefer cluster mapping when chip geometry is clear — uniform grids often
+  // shift an entire row (e.g. Sep 21–22 chips landing on the 14–15 cells).
+  let clusterOk = false;
+  for (const weekStartsOn of weekStartsToTry) {
+    const clustered = buildDaysFromClusters(chips, year, monthIndex, weekStartsOn);
+    if (clustered) {
+      clusterOk = true;
+      consider({ ...clustered, score: clustered.score + 40 });
+    }
+  }
+
+  // Uniform grid only as fallback when clustering can't find clear rows/cols
+  if (!clusterOk) {
+    for (const bounds of candidates) {
+      for (const weekStartsOn of weekStartsToTry) {
+        for (const insetTop of [0, 0.04, 0.08, 0.12, 0.16, 0.2]) {
+          consider(
+            buildDaysFromChips(
+              chips,
+              bounds,
+              year,
+              monthIndex,
+              weekStartsOn,
+              insetTop,
+            ),
+          );
         }
       }
     }
   }
 
+  const bestSun = bestByWeek.sun;
+  const bestMon = bestByWeek.mon;
   const best =
     !bestSun ? bestMon :
     !bestMon ? bestSun :

@@ -3,7 +3,8 @@
  * - Purple ≈ rgb(169,115,207) → nights
  * - Green  ≈ rgb(110,144,119) muted → vacation
  * - Blue   → educational class / day shift
- * - Red/coral ≈ rgb(244,73,117) → leave out
+ * - Red/coral ≈ rgb(244,73,117) → leave out (solid)
+ * - Half-color / half-white chips → pending (any family)
  *
  * Colors are small squares inside each day cell, NOT full cell fills.
  */
@@ -101,8 +102,9 @@ export function classifyScheduleColor(
     return "green";
   }
 
-  // Solid blue shift chips only — selection rings are thin and often brighter
-  if (h >= 185 && h < 250 && s >= 0.28 && l >= 0.28 && l <= 0.68) {
+  // Solid blue shift chips — include slightly brighter fills from phone JPEGs.
+  // Selection rings are filtered later by low fill density, not by this range.
+  if (h >= 185 && h < 255 && s >= 0.2 && l >= 0.25 && l <= 0.78) {
     return "blue";
   }
 
@@ -135,6 +137,12 @@ export const SCHEDULE_COLOR_LEGEND = [
     color: "#2563eb",
     shiftKey: "day",
   },
+  {
+    family: "pending" as const,
+    label: "Pending (half chip)",
+    color: "#d4a017",
+    shiftKey: "pending",
+  },
 ] as const;
 
 export const SHIFT_TYPE_DISPLAY_COLORS: Record<string, string> = {
@@ -142,6 +150,7 @@ export const SHIFT_TYPE_DISPLAY_COLORS: Record<string, string> = {
   vacation: "#6e9077",
   day: "#2563eb",
   education: "#3b82f6",
+  pending: "#d4a017",
 };
 
 export async function loadImageToCanvas(

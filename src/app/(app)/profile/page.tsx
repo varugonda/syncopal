@@ -8,6 +8,7 @@ import {
   getScheduleShares,
   getShiftTypes,
 } from "@/lib/data";
+import { canViewOcrDebug } from "@/lib/ocr-debug";
 
 export default async function ProfilePage() {
   const session = await auth();
@@ -35,6 +36,7 @@ export default async function ProfilePage() {
       friends={friends}
       shares={shares}
       colorPrefs={colorPrefs}
+      showOcrDebug={canViewOcrDebug(profile.email, profile.display_name)}
     />
   );
 }
