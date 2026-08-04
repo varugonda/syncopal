@@ -48,13 +48,27 @@ export function CompareClient({
     }
   }, [searchParams, userId]);
 
+  function colorForPerson(id: string): string {
+    if (id === userId) return PERSON_COLORS[0]!;
+    const friendIdx = friends.findIndex((f) => f.id === id);
+    if (friendIdx >= 0) {
+      return PERSON_COLORS[(friendIdx + 1) % PERSON_COLORS.length]!;
+    }
+    const extras = selectedIds.filter(
+      (sid) => sid !== userId && !friends.some((f) => f.id === sid),
+    );
+    const extraIdx = extras.indexOf(id);
+    return PERSON_COLORS[
+      (friends.length + 1 + Math.max(0, extraIdx)) % PERSON_COLORS.length
+    ]!;
+  }
+
   useEffect(() => {
     void (async () => {
       setLoading(true);
       const from = format(startOfMonth(month), "yyyy-MM-dd");
       const to = format(endOfMonth(addMonths(month, 0)), "yyyy-MM-dd");
       const nextPeople: ComparePerson[] = [];
-      let colorIdx = 0;
 
       for (const id of selectedIds) {
         const person = await loadComparePersonAction(id, from, to);
@@ -63,15 +77,14 @@ export function CompareClient({
           ...person,
           display_name:
             id === userId ? `${myProfile.display_name} (you)` : person.display_name,
-          color: PERSON_COLORS[colorIdx % PERSON_COLORS.length],
+          color: colorForPerson(id),
         });
-        colorIdx += 1;
       }
 
       setPeople(nextPeople);
       setLoading(false);
     })();
-  }, [selectedIds, month, userId, myProfile.display_name, reloadKey]);
+  }, [selectedIds, month, userId, myProfile.display_name, reloadKey, friends]);
 
   usePullToRefresh(() => {
     setReloadKey((k) => k + 1);
@@ -120,9 +133,9 @@ export function CompareClient({
         <p style={{ margin: 0, fontWeight: 600, fontSize: "0.9rem" }}>Who to include</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
           <span className="chip" style={{ borderColor: "var(--accent)" }}>
-            <span className="dot" style={{ background: PERSON_COLORS[0] }} /> You
+            <span className="dot" style={{ background: colorForPerson(userId) }} /> You
           </span>
-          {friends.map((f, i) => {
+          {friends.map((f) => {
             const on = selectedIds.includes(f.id);
             return (
               <button
@@ -138,7 +151,7 @@ export function CompareClient({
               >
                 <span
                   className="dot"
-                  style={{ background: PERSON_COLORS[(i + 1) % PERSON_COLORS.length] }}
+                  style={{ background: colorForPerson(f.id) }}
                 />
                 {f.display_name}
               </button>
@@ -254,16 +267,6 @@ export function CompareClient({
           onSelectDate={setDayDetail}
         />
       )}
-
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
-        {people.map((p) => (
-          <span key={p.id} className="chip">
-            <span className="dot" style={{ background: p.color }} />
-            {p.display_name}
-            {p.granularity === "busy_free" ? " · busy/free" : ""}
-          </span>
-        ))}
-      </div>
 
       {dayDetail && (
         <>
