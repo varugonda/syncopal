@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Copy, UserPlus, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Copy, ChevronDown, UserPlus, Users } from "lucide-react";
 import type { Friendship, Group, GroupMember, Profile } from "@/lib/types";
 import Link from "next/link";
 import {
@@ -32,14 +32,29 @@ export function FriendsClient({
   initialGroups: (Group & { members: (GroupMember & { profile: Profile })[] })[];
 }) {
   const router = useRouter();
-  const friends = initialFriends;
-  const pending = initialPending;
-  const groups = initialGroups;
+  const [friends, setFriends] = useState(initialFriends);
+  const [pending, setPending] = useState(initialPending);
+  const [groups, setGroups] = useState(initialGroups);
   const [code, setCode] = useState("");
   const [groupName, setGroupName] = useState("");
   const [groupCode, setGroupCode] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [friendsOpen, setFriendsOpen] = useState(false);
+
+  useEffect(() => {
+    setFriends(initialFriends);
+  }, [initialFriends]);
+
+  useEffect(() => {
+    setPending(initialPending);
+  }, [initialPending]);
+
+  useEffect(() => {
+    setGroups(initialGroups);
+  }, [initialGroups]);
 
   function refresh() {
     router.refresh();
@@ -71,7 +86,28 @@ export function FriendsClient({
   }
 
   async function respond(id: string, status: "accepted" | "blocked") {
+    const row = pending.find((p) => p.friendship.id === id);
+    setPending((prev) => prev.filter((p) => p.friendship.id !== id));
+    if (status === "accepted" && row) {
+      setFriends((prev) => [
+        ...prev,
+        {
+          ...row,
+          friendship: { ...row.friendship, status: "accepted" },
+        },
+      ]);
+    }
+
     const result = await respondFriendRequestAction(id, status);
+    if ("error" in result && result.error) {
+      // Roll back optimistic update
+      if (row) setPending((prev) => [...prev, row]);
+      if (status === "accepted") {
+        setFriends((prev) => prev.filter((f) => f.friendship.id !== id));
+      }
+      setError(result.error);
+      return;
+    }
     if ("ok" in result && result.ok && status === "accepted" && result.requesterId) {
       void fetch("/api/push/send", {
         method: "POST",
@@ -158,38 +194,149 @@ export function FriendsClient({
         </section>
       )}
 
-      <section style={{ display: "grid", gap: "0.55rem" }}>
-        <h2 style={{ margin: 0, fontSize: "1rem" }}>Your friends ({friends.length})</h2>
-        {friends.length === 0 && (
-          <p style={{ color: "var(--ink-muted)", margin: 0 }}>No friends yet — share your code.</p>
-        )}
-        {friends.map(({ friendship, profile }) => (
-          <div key={friendship.id} className="panel" style={{ padding: "0.85rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div>
-              <strong>{profile.display_name}</strong>
-              <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: "0.8rem" }}>
-                {[profile.unit, profile.hospital].filter(Boolean).join(" · ") || "Friend"}
-              </p>
-            </div>
-            <div style={{ display: "flex", gap: "0.35rem" }}>
-              <Link href={`/compare?u=${profile.id}`} className="btn btn-secondary" style={{ padding: "0.45rem 0.7rem" }}>
-                Compare
-              </Link>
-              <button
-                type="button"
-                className="btn btn-danger"
-                style={{ padding: "0.45rem 0.7rem" }}
-                onClick={async () => {
-                  await removeFriendAction(friendship.id);
-                  refresh();
-                }}
-              >
-                Remove
-              </button>
-            </div>
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
+        <button
+          type="button"
+          onClick={() => setFriendsOpen((open) => !open)}
+          aria-expanded={friendsOpen}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+            width: "100%",
+            margin: 0,
+            padding: 0,
+            border: "none",
+            background: "transparent",
+            color: "inherit",
+            cursor: "pointer",
+            textAlign: "left",
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: "1rem" }}>Your friends ({friends.length})</h2>
+          <ChevronDown
+            size={20}
+            style={{
+              flexShrink: 0,
+              color: "var(--ink-muted)",
+              transform: friendsOpen ? "rotate(180deg)" : "none",
+              transition: "transform 0.15s ease",
+            }}
+          />
+        </button>
+        {friendsOpen && (
+          <div style={{ display: "grid", gap: "0.55rem" }}>
+            {friends.length === 0 && (
+              <p style={{ color: "var(--ink-muted)", margin: 0 }}>No friends yet — share your code.</p>
+            )}
+            {friends.map(({ friendship, profile }) => {
+              const confirming = confirmRemoveId === friendship.id;
+              return (
+                <div
+                  key={friendship.id}
+                  style={{
+                    padding: "0.85rem",
+                    display: "grid",
+                    gap: "0.7rem",
+                    borderRadius: 12,
+                    background: "rgba(0,0,0,0.2)",
+                    border: "1px solid var(--line)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", alignItems: "flex-start" }}>
+                    <div style={{ minWidth: 0 }}>
+                      <strong>{profile.display_name}</strong>
+                      <p style={{ margin: "0.15rem 0 0", color: "var(--ink-muted)", fontSize: "0.8rem" }}>
+                        {[profile.unit, profile.hospital].filter(Boolean).join(" · ") || "Friend"}
+                      </p>
+                    </div>
+                    {!confirming && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemoveId(friendship.id)}
+                        style={{
+                          margin: 0,
+                          padding: 0,
+                          border: "none",
+                          background: "transparent",
+                          color: "var(--ink-muted)",
+                          fontSize: "0.8rem",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          flexShrink: 0,
+                          textDecoration: "underline",
+                          textUnderlineOffset: 2,
+                        }}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+
+                  {confirming ? (
+                    <div
+                      style={{
+                        display: "grid",
+                        gap: "0.55rem",
+                        padding: "0.7rem 0.75rem",
+                        borderRadius: 12,
+                        background: "rgba(231,111,81,0.12)",
+                        border: "1px solid rgba(231,111,81,0.35)",
+                      }}
+                    >
+                      <p style={{ margin: 0, fontSize: "0.88rem" }}>
+                        Remove <strong>{profile.display_name}</strong>? You can always re-add them later.
+                      </p>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.45rem" }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ padding: "0.55rem 0.7rem" }}
+                          disabled={removingId === friendship.id}
+                          onClick={() => setConfirmRemoveId(null)}
+                        >
+                          Keep
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          style={{ padding: "0.55rem 0.7rem" }}
+                          disabled={removingId === friendship.id}
+                          onClick={async () => {
+                            setRemovingId(friendship.id);
+                            setFriends((prev) => prev.filter((f) => f.friendship.id !== friendship.id));
+                            setConfirmRemoveId(null);
+                            try {
+                              await removeFriendAction(friendship.id);
+                              refresh();
+                            } catch {
+                              setFriends(initialFriends);
+                              setError("Could not remove friend");
+                            } finally {
+                              setRemovingId(null);
+                            }
+                          }}
+                        >
+                          {removingId === friendship.id ? "Removing…" : "Remove"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Link
+                      href={`/compare?u=${profile.id}`}
+                      className="btn btn-secondary"
+                      style={{ width: "100%", padding: "0.65rem 0.85rem" }}
+                    >
+                      Compare schedules
+                    </Link>
+                  )}
+                </div>
+              );
+            })}
           </div>
-        ))}
-      </section>
+        )}
+      </div>
 
       <section style={{ display: "grid", gap: "0.75rem" }}>
         <h2 style={{ margin: 0, fontSize: "1rem", display: "flex", gap: 8, alignItems: "center" }}>
