@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, ChevronDown, LogOut, Smartphone } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Pencil, Smartphone } from "lucide-react";
 import {
   saveColorPrefAction,
   savePushSubscriptionAction,
@@ -16,6 +16,14 @@ import type { Profile, ScheduleShare, ShiftType } from "@/lib/types";
 
 type FriendOpt = { id: string; display_name: string };
 type TimePref = { default_start: string | null; default_end: string | null };
+
+function isProfileFilled(p: Profile) {
+  return Boolean(p.display_name.trim());
+}
+
+function shareLabel(granularity: Profile["default_share_granularity"]) {
+  return granularity === "busy_free" ? "Busy / free only" : "Full details";
+}
 
 export function ProfileClient({
   profile: initial,
@@ -51,6 +59,7 @@ export function ProfileClient({
   const [colorsOpen, setColorsOpen] = useState(false);
   const [timesOpen, setTimesOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(() => !isProfileFilled(initial));
   const [message, setMessage] = useState<string | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<{
     prompt: () => Promise<void>;
@@ -59,6 +68,7 @@ export function ProfileClient({
 
   useEffect(() => {
     setProfile(initial);
+    if (!isProfileFilled(initial)) setEditingProfile(true);
   }, [initial]);
 
   useEffect(() => {
@@ -101,7 +111,14 @@ export function ProfileClient({
     });
     setSaving(false);
     setMessage("Profile saved");
+    if (isProfileFilled(profile)) setEditingProfile(false);
     router.refresh();
+  }
+
+  function cancelProfileEdit() {
+    setProfile(initial);
+    setEditingProfile(false);
+    setMessage(null);
   }
 
   async function setFriendShare(friendId: string, granularity: ScheduleShare["granularity"]) {
@@ -203,77 +220,136 @@ export function ProfileClient({
       </header>
 
       <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
-        <div className="field">
-          <label htmlFor="dn">Display name</label>
-          <input
-            id="dn"
-            value={profile.display_name}
-            onChange={(e) => setProfile({ ...profile, display_name: e.target.value })}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="hospital">Hospital</label>
-          <input
-            id="hospital"
-            value={profile.hospital ?? ""}
-            onChange={(e) => setProfile({ ...profile, hospital: e.target.value })}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="unit">Unit</label>
-          <input
-            id="unit"
-            value={profile.unit ?? ""}
-            onChange={(e) => setProfile({ ...profile, unit: e.target.value })}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="gran">Default share with friends</label>
-          <select
-            id="gran"
-            value={profile.default_share_granularity}
-            onChange={(e) =>
-              setProfile({
-                ...profile,
-                default_share_granularity: e.target.value as Profile["default_share_granularity"],
-              })
-            }
-          >
-            <option value="full">Full details (times + type)</option>
-            <option value="busy_free">Busy / free only</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="default-shift-type">Default shift type</label>
-          <select
-            id="default-shift-type"
-            value={
-              profile.default_shift_type_id ??
-              shiftTypes.find((t) => t.key === "day")?.id ??
-              ""
-            }
-            onChange={(e) =>
-              setProfile({
-                ...profile,
-                default_shift_type_id: e.target.value || null,
-              })
-            }
-          >
-            {shiftTypes
-              .filter((t) => t.is_system || t.user_id === profile.id)
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
-                </option>
-              ))}
-          </select>
-          <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
-            Used when you tap an empty day on your schedule.
-          </span>
-        </div>
-        <button type="button" className="btn btn-primary" disabled={saving} onClick={saveProfile}>
-          {saving ? "Saving…" : "Save profile"}
-        </button>
+        {!editingProfile && isProfileFilled(profile) ? (
+          <>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                gap: "0.75rem",
+              }}
+            >
+              <div style={{ display: "grid", gap: "0.35rem", minWidth: 0 }}>
+                <strong style={{ fontSize: "1.15rem" }}>{profile.display_name}</strong>
+                {(profile.hospital?.trim() || profile.unit?.trim()) && (
+                  <p style={{ margin: 0, color: "var(--ink-muted)" }}>
+                    {[profile.hospital, profile.unit].filter((v) => v?.trim()).join(" · ")}
+                  </p>
+                )}
+                <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: "0.85rem" }}>
+                  Share: {shareLabel(profile.default_share_granularity)}
+                  {(() => {
+                    const t =
+                      shiftTypes.find((s) => s.id === profile.default_shift_type_id) ??
+                      shiftTypes.find((s) => s.key === "day");
+                    return t ? ` · Default: ${t.label}` : "";
+                  })()}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: "0.45rem 0.7rem", flexShrink: 0 }}
+                onClick={() => setEditingProfile(true)}
+              >
+                <Pencil size={16} style={{ marginRight: 6, verticalAlign: "middle" }} />
+                Edit
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="field">
+              <label htmlFor="dn">Display name</label>
+              <input
+                id="dn"
+                value={profile.display_name}
+                onChange={(e) => setProfile({ ...profile, display_name: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="hospital">Hospital</label>
+              <input
+                id="hospital"
+                value={profile.hospital ?? ""}
+                onChange={(e) => setProfile({ ...profile, hospital: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="unit">Unit</label>
+              <input
+                id="unit"
+                value={profile.unit ?? ""}
+                onChange={(e) => setProfile({ ...profile, unit: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="gran">Default share with friends</label>
+              <select
+                id="gran"
+                value={profile.default_share_granularity}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    default_share_granularity: e.target.value as Profile["default_share_granularity"],
+                  })
+                }
+              >
+                <option value="full">Full details (times + type)</option>
+                <option value="busy_free">Busy / free only</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="default-shift-type">Default shift type</label>
+              <select
+                id="default-shift-type"
+                value={
+                  profile.default_shift_type_id ??
+                  shiftTypes.find((t) => t.key === "day")?.id ??
+                  ""
+                }
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    default_shift_type_id: e.target.value || null,
+                  })
+                }
+              >
+                {shiftTypes
+                  .filter((t) => t.is_system || t.user_id === profile.id)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                    </option>
+                  ))}
+              </select>
+              <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
+                Used when you tap an empty day on your schedule.
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={saving}
+                onClick={() => void saveProfile()}
+              >
+                {saving ? "Saving…" : "Save profile"}
+              </button>
+              {isProfileFilled(initial) && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={saving}
+                  onClick={cancelProfileEdit}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
       <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
