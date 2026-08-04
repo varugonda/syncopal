@@ -1,11 +1,14 @@
 "use client";
 
-const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
-const MINUTES = ["00", "15", "30", "45"] as const;
+const TIME_OPTIONS = Array.from({ length: 24 * 2 }, (_, i) => {
+  const hour = String(Math.floor(i / 2)).padStart(2, "0");
+  const minute = String((i % 2) * 30).padStart(2, "0");
+  return `${hour}:${minute}`;
+});
 
 function snapMinute(minute: number): string {
-  const snapped = Math.round(minute / 15) * 15;
-  return String(snapped === 60 ? 45 : snapped).padStart(2, "0");
+  const snapped = Math.round(minute / 30) * 30;
+  return String(snapped === 60 ? 30 : snapped).padStart(2, "0");
 }
 
 export function toTimeInputValue(value: string | null | undefined): string {
@@ -14,13 +17,6 @@ export function toTimeInputValue(value: string | null | undefined): string {
   if (!match) return "";
   const hour = String(Math.min(23, Math.max(0, Number(match[1])))).padStart(2, "0");
   return `${hour}:${snapMinute(Number(match[2]))}`;
-}
-
-function parseTime(value: string): { hour: string; minute: string } {
-  const normalized = toTimeInputValue(value);
-  if (!normalized) return { hour: "", minute: "" };
-  const [hour, minute] = normalized.split(":");
-  return { hour: hour ?? "", minute: minute ?? "" };
 }
 
 type Props = {
@@ -32,9 +28,9 @@ type Props = {
 };
 
 /**
- * Hour + 15-minute selects.
- * On iOS/Android, native <select> uses the device scroll wheel,
- * unlike <input type="time"> which ignores step for minutes.
+ * Single select of 30-minute times (00:00–23:30).
+ * One control instead of separate hour/minute boxes; native select
+ * still uses the device picker wheel on iOS/Android.
  */
 export function TimeInput({
   id,
@@ -43,45 +39,23 @@ export function TimeInput({
   "aria-label": ariaLabel,
   disabled,
 }: Props) {
-  const { hour, minute } = parseTime(value);
-
-  function emit(nextHour: string, nextMinute: string) {
-    if (!nextHour && !nextMinute) {
-      onChange("");
-      return;
-    }
-    onChange(`${nextHour || "00"}:${nextMinute || "00"}`);
-  }
+  const normalized = toTimeInputValue(value);
 
   return (
-    <div className="time-input-24" role="group" aria-label={ariaLabel} id={id}>
-      <select
-        aria-label={ariaLabel ? `${ariaLabel} hour` : "Hour"}
-        disabled={disabled}
-        value={hour}
-        onChange={(e) => emit(e.target.value, minute || "00")}
-      >
-        <option value="">--</option>
-        {HOURS.map((h) => (
-          <option key={h} value={h}>
-            {h}
-          </option>
-        ))}
-      </select>
-      <span aria-hidden="true">:</span>
-      <select
-        aria-label={ariaLabel ? `${ariaLabel} minute` : "Minute"}
-        disabled={disabled}
-        value={minute}
-        onChange={(e) => emit(hour || "00", e.target.value)}
-      >
-        <option value="">--</option>
-        {MINUTES.map((m) => (
-          <option key={m} value={m}>
-            {m}
-          </option>
-        ))}
-      </select>
-    </div>
+    <select
+      id={id}
+      className="time-input"
+      aria-label={ariaLabel}
+      disabled={disabled}
+      value={normalized}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">--:--</option>
+      {TIME_OPTIONS.map((t) => (
+        <option key={t} value={t}>
+          {t}
+        </option>
+      ))}
+    </select>
   );
 }
