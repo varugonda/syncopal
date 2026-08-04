@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, or, sql, asc } from "drizzle-orm";
 import { addMonths, endOfMonth, format, startOfMonth, subMonths } from "date-fns";
 import { db } from "@/lib/db";
 import {
@@ -32,7 +32,8 @@ export async function getShiftTypes(userId: string): Promise<ShiftType[]> {
   const rows = await db
     .select()
     .from(shiftTypes)
-    .where(or(eq(shiftTypes.isSystem, true), eq(shiftTypes.userId, userId)));
+    .where(or(eq(shiftTypes.isSystem, true), eq(shiftTypes.userId, userId)))
+    .orderBy(asc(shiftTypes.label));
   const timePrefs = await getTimePrefs(userId);
   return rows.map((row) => {
     const mapped = mapShiftType(row);

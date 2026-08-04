@@ -156,7 +156,11 @@ export function CalendarMonth({
                       marginTop: "auto",
                     }}
                   >
-                    Off
+                    {shift.shift_type.key === "pending"
+                      ? "Pending"
+                      : shift.shift_type.key === "vacation"
+                        ? "Vac"
+                        : "Off"}
                   </span>
                 ) : null}
               </button>
