@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Camera, LayoutGrid, Rows3 } from "lucide-react";
 import { CalendarMonth } from "@/components/CalendarMonth";
 import { DaySheet } from "@/components/DaySheet";
-import { shiftsByDate, toDateKey } from "@/lib/calendar";
+import { parseMonthKey, shiftsByDate, toDateKey } from "@/lib/calendar";
 import {
   cacheShiftsLocally,
   enqueueShiftMutation,
@@ -25,12 +25,15 @@ import { endOfMonth, format, startOfMonth, addMonths, subMonths } from "date-fns
 
 export function ScheduleClient({
   initialShifts,
+  initialMonthKey,
   shiftTypes,
   userId,
   defaultShiftTypeId,
   weekStartsOnPref = "sunday",
 }: {
   initialShifts: Shift[];
+  /** `yyyy-MM` month the calendar should open on (uploaded / focus month). */
+  initialMonthKey: string;
   shiftTypes: ShiftType[];
   userId: string;
   defaultShiftTypeId?: string | null;
@@ -38,7 +41,9 @@ export function ScheduleClient({
 }) {
   const [weekPref, setWeekPref] = useState<"sunday" | "monday">(weekStartsOnPref);
   const weekStartsOn: WeekStartsOn = weekStartsOnFromPref(weekPref);
-  const [month, setMonth] = useState(new Date());
+  const [month, setMonth] = useState(
+    () => parseMonthKey(initialMonthKey) ?? startOfMonth(new Date()),
+  );
   const [view, setView] = useState<"month" | "week">("month");
   const [shifts, setShifts] = useState(initialShifts);
   const [selected, setSelected] = useState<string | null>(null);
@@ -66,7 +71,8 @@ export function ScheduleClient({
       await cacheShiftsLocally(list);
     } catch {
       const cached = (await readCachedShifts()) as Shift[];
-      setShifts(cached);
+      // Keep SSR/in-memory shifts if offline cache is empty (common right after upload).
+      if (cached.length > 0) setShifts(cached);
     }
   }, [month]);
 

@@ -178,7 +178,8 @@ export function OcrUploadClient({
         .filter((row): row is NonNullable<typeof row> => row !== null);
 
       await replaceMonthShiftsAction(year, month, rows);
-      router.push("/schedule");
+      const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+      router.push(`/schedule?month=${monthKey}`);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
