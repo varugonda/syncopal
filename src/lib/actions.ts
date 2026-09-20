@@ -1,7 +1,7 @@
 "use server";
 
 import { hash } from "bcryptjs";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, lte, or } from "drizzle-orm";
 import { endOfMonth, format, startOfMonth } from "date-fns";
 import { AuthError } from "next-auth";
 import { revalidatePath } from "next/cache";
@@ -223,6 +223,21 @@ export async function loadShiftsAction(from: string, to: string) {
   return getShiftsForRange(userId, from, to);
 }
 
+/** Find any friendship row between two users, regardless of who requested whom. */
+export async function findFriendshipBetween(userA: string, userB: string) {
+  const [row] = await db
+    .select()
+    .from(friendships)
+    .where(
+      or(
+        and(eq(friendships.requesterId, userA), eq(friendships.addresseeId, userB)),
+        and(eq(friendships.requesterId, userB), eq(friendships.addresseeId, userA)),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
 export async function sendFriendRequestAction(inviteCode: string) {
   const userId = await requireUserId();
   const code = inviteCode.trim().toUpperCase();
@@ -231,6 +246,31 @@ export async function sendFriendRequestAction(inviteCode: string) {
   });
   if (!target) return { error: "No nurse found with that invite code." };
   if (target.id === userId) return { error: "That's your own code." };
+
+  const existing = await findFriendshipBetween(userId, target.id);
+  if (existing) {
+    if (existing.status === "accepted") {
+      return { error: "You're already friends with this person." };
+    }
+    if (existing.status === "blocked") {
+      return { error: "Unable to send friend request." };
+    }
+    // Pending: same direction = duplicate; reverse = accept their request instead
+    if (existing.requesterId === userId) {
+      return { error: "Friend request already sent." };
+    }
+    await db
+      .update(friendships)
+      .set({ status: "accepted", updatedAt: new Date() })
+      .where(eq(friendships.id, existing.id));
+    revalidatePath("/friends");
+    return {
+      ok: true as const,
+      name: target.displayName,
+      targetId: target.id,
+      accepted: true as const,
+    };
+  }
 
   try {
     await db.insert(friendships).values({

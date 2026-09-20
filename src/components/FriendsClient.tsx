@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Copy, ChevronDown, UserPlus, Users } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, ChevronDown, UserPlus, Users } from "lucide-react";
 import type { Friendship, Group, GroupMember, Profile } from "@/lib/types";
 import Link from "next/link";
 import {
@@ -43,6 +43,14 @@ export function FriendsClient({
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [friendsOpen, setFriendsOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     setFriends(initialFriends);
@@ -68,7 +76,9 @@ export function FriendsClient({
       setError(result.error);
       return;
     }
-    if ("targetId" in result && result.targetId) {
+    const acceptedExisting =
+      "accepted" in result && result.accepted === true;
+    if ("targetId" in result && result.targetId && !acceptedExisting) {
       void fetch("/api/push/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -81,7 +91,12 @@ export function FriendsClient({
       });
     }
     setCode("");
-    setMessage(`Request sent to ${"name" in result ? result.name : "friend"}`);
+    const name = "name" in result ? result.name : "friend";
+    setMessage(
+      acceptedExisting
+        ? `You're now friends with ${name}`
+        : `Request sent to ${name}`,
+    );
     refresh();
   }
 
@@ -141,13 +156,31 @@ export function FriendsClient({
           <button
             type="button"
             className="btn btn-secondary"
-            style={{ padding: "0.45rem 0.7rem" }}
+            style={{ padding: "0.45rem 0.7rem", minWidth: "6.5rem" }}
+            aria-live="polite"
             onClick={async () => {
-              await navigator.clipboard.writeText(myInviteCode);
-              setMessage("Code copied");
+              try {
+                await navigator.clipboard.writeText(myInviteCode);
+                setError(null);
+                setMessage("Invite code copied to clipboard");
+                setCopied(true);
+                if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+                copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
+              } catch {
+                setMessage(null);
+                setError("Could not copy invite code");
+              }
             }}
           >
-            <Copy size={16} /> Copy
+            {copied ? (
+              <>
+                <Check size={16} /> Copied!
+              </>
+            ) : (
+              <>
+                <Copy size={16} /> Copy
+              </>
+            )}
           </button>
         </div>
       </div>
