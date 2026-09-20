@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte, or, sql, asc } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, or } from "drizzle-orm";
 import { addMonths, endOfMonth, format, startOfMonth, subMonths } from "date-fns";
 import { db } from "@/lib/db";
 import {
@@ -12,6 +12,7 @@ import {
   shifts,
   users,
 } from "@/lib/db/schema";
+import { normalizeDateKey, parseMonthKey } from "@/lib/calendar";
 import { mapShiftType, mapUser } from "@/lib/permissions";
 import type {
   Friendship,
@@ -71,7 +72,7 @@ export async function getShiftsForRange(
   return rows.map(({ shift, type }) => ({
     id: shift.id,
     user_id: shift.userId,
-    date: shift.date,
+    date: normalizeDateKey(shift.date),
     shift_type_id: shift.shiftTypeId,
     start_time: shift.startTime,
     end_time: shift.endTime,
@@ -84,6 +85,64 @@ export async function getMonthWindow(anchor = new Date()) {
   const from = format(startOfMonth(subMonths(anchor, 1)), "yyyy-MM-dd");
   const to = format(endOfMonth(addMonths(anchor, 1)), "yyyy-MM-dd");
   return { from, to };
+}
+
+/**
+ * Month the schedule tab should open on:
+ * - explicit `yyyy-MM` query when valid
+ * - else current month if it has shifts
+ * - else nearest upcoming shift's month, else most recent past month
+ * - else current month
+ */
+export async function getScheduleFocusMonth(
+  userId: string,
+  monthParam?: string | null,
+  now = new Date(),
+): Promise<Date> {
+  const fromParam = monthParam ? parseMonthKey(monthParam) : null;
+  if (fromParam) return fromParam;
+
+  const today = format(now, "yyyy-MM-dd");
+  const currentMonth = startOfMonth(now);
+  const currentFrom = format(currentMonth, "yyyy-MM-dd");
+  const currentTo = format(endOfMonth(currentMonth), "yyyy-MM-dd");
+
+  const [inCurrent] = await db
+    .select({ date: shifts.date })
+    .from(shifts)
+    .where(
+      and(
+        eq(shifts.userId, userId),
+        gte(shifts.date, currentFrom),
+        lte(shifts.date, currentTo),
+      ),
+    )
+    .limit(1);
+  if (inCurrent) return currentMonth;
+
+  const [upcoming] = await db
+    .select({ date: shifts.date })
+    .from(shifts)
+    .where(and(eq(shifts.userId, userId), gte(shifts.date, today)))
+    .orderBy(asc(shifts.date))
+    .limit(1);
+  if (upcoming) {
+    const key = normalizeDateKey(upcoming.date).slice(0, 7);
+    return parseMonthKey(key) ?? currentMonth;
+  }
+
+  const [past] = await db
+    .select({ date: shifts.date })
+    .from(shifts)
+    .where(and(eq(shifts.userId, userId), lte(shifts.date, today)))
+    .orderBy(desc(shifts.date))
+    .limit(1);
+  if (past) {
+    const key = normalizeDateKey(past.date).slice(0, 7);
+    return parseMonthKey(key) ?? currentMonth;
+  }
+
+  return currentMonth;
 }
 
 export async function getFriendshipsForUser(userId: string) {
