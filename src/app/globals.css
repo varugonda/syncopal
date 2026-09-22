@@ -19,6 +19,7 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   /* Inner nav height (pads + icons/labels), excluding bottom safe inset */
   --bottom-nav-content: 3.75rem;
+  --vv-bottom: 0px;
 }
 
 @theme inline {
@@ -265,7 +266,7 @@ textarea {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 0;
+  bottom: var(--vv-bottom, 0px);
   width: min(480px, 100%);
   padding: 0.5rem 0.75rem max(0.5rem, var(--safe-bottom));
   background: rgba(7, 31, 28, 0.92);
@@ -306,7 +307,7 @@ textarea {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 0;
+  bottom: var(--vv-bottom, 0px);
   width: min(480px, 100%);
   max-height: min(88dvh, calc(100dvh - 0.5rem));
   overflow: auto;
