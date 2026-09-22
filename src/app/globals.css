@@ -17,16 +17,7 @@
   --radius: 18px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  /* Filled by VisualViewportLock; svh fallbacks before JS runs */
-  --app-height: 100svh;
   --vv-bottom: 0px;
-}
-
-@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
-  :root {
-    --app-height: 100dvh;
-    --vv-bottom: 0px;
-  }
 }
 
 @theme inline {
@@ -40,23 +31,20 @@
   box-sizing: border-box;
 }
 
-html,
-body {
+html {
   height: 100%;
+  background-color: var(--bg-deep);
+}
+
+body {
+  /* Pin to the real window so we never leave a theme-colored strip under a short shell */
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
   overflow: hidden;
   overscroll-behavior-y: contain;
-}
-
-html {
-  background-color: var(--bg-deep);
-  /* iOS: match the visible frame, not the oversized layout viewport */
-  height: -webkit-fill-available;
-}
-
-body {
-  margin: 0;
-  min-height: 100%;
-  min-height: -webkit-fill-available;
   color: var(--ink);
   font-family: var(--font-body), system-ui, sans-serif;
   background-color: var(--bg-deep);
@@ -81,26 +69,13 @@ textarea {
 
 .app-shell {
   height: 100%;
-  height: 100dvh;
-  height: -webkit-fill-available;
-  height: var(--app-height, 100dvh);
-  max-height: 100%;
-  max-height: var(--app-height, 100dvh);
+  width: 100%;
   display: flex;
   flex-direction: column;
   max-width: 480px;
   margin: 0 auto;
   position: relative;
   overflow: hidden;
-}
-
-/* Installed home-screen app: fill the window; don't shrink to a stale vv */
-html[data-display-mode="standalone"] .app-shell {
-  height: 100%;
-  height: 100dvh;
-  height: -webkit-fill-available;
-  height: var(--app-height, 100dvh);
-  max-height: none;
 }
 
 .ptr-root {
@@ -350,7 +325,7 @@ html[data-display-mode="standalone"] .app-shell {
   transform: translateX(-50%);
   bottom: var(--vv-bottom, 0px);
   width: min(480px, 100%);
-  max-height: min(88dvh, calc(var(--app-height, 100dvh) - 0.5rem));
+  max-height: min(88dvh, calc(100dvh - 0.5rem));
   overflow: auto;
   background: #103936;
   border-radius: 24px 24px 0 0;

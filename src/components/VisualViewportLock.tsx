@@ -7,16 +7,14 @@ function isStandaloneDisplay() {
   if (window.matchMedia("(display-mode: standalone)").matches) return true;
   if (window.matchMedia("(display-mode: fullscreen)").matches) return true;
   if (window.matchMedia("(display-mode: minimal-ui)").matches) return true;
-  // iOS Safari / Chrome legacy home-screen flag
   const nav = window.navigator as Navigator & { standalone?: boolean };
   return nav.standalone === true;
 }
 
 /**
- * Syncs layout height to the visible frame.
- * In installed/home-screen PWAs, visualViewport can report a shorter height
- * than the window and leave a dead strip under the shell until scroll — so
- * we trust window.innerHeight there and leave --vv-bottom at 0.
+ * Only adjusts fixed sheets for browser chrome. Shell height comes from
+ * `body { position: fixed; inset: 0 }` — pixel --app-height overrides were
+ * leaving a permanent gap under the home-screen PWA.
  */
 export function VisualViewportLock() {
   useEffect(() => {
@@ -25,18 +23,22 @@ export function VisualViewportLock() {
     const sync = () => {
       const standalone = isStandaloneDisplay();
       root.dataset.displayMode = standalone ? "standalone" : "browser";
+      root.style.removeProperty("--app-height");
 
       if (standalone) {
-        root.style.setProperty("--app-height", `${window.innerHeight}px`);
         root.style.setProperty("--vv-bottom", "0px");
         return;
       }
 
       const vv = window.visualViewport;
-      const height = vv?.height ?? window.innerHeight;
-      const offsetTop = vv?.offsetTop ?? 0;
-      const bottomInset = Math.max(0, window.innerHeight - height - offsetTop);
-      root.style.setProperty("--app-height", `${height}px`);
+      if (!vv) {
+        root.style.setProperty("--vv-bottom", "0px");
+        return;
+      }
+      const bottomInset = Math.max(
+        0,
+        window.innerHeight - vv.height - vv.offsetTop,
+      );
       root.style.setProperty("--vv-bottom", `${bottomInset}px`);
     };
 
