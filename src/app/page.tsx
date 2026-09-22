@@ -14,7 +14,7 @@ export default async function LandingPage() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "flex-end",
-          minHeight: "100dvh",
+          minHeight: "var(--app-height, 100svh)",
           paddingBottom: "2rem",
         }}
       >

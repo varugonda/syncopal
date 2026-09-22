@@ -19,6 +19,9 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   /* Inner nav height (pads + icons/labels), excluding bottom safe inset */
   --bottom-nav-content: 3.75rem;
+  /* Filled by VisualViewportLock; svh fallbacks before JS runs */
+  --app-height: 100svh;
+  --vv-bottom: 0px;
 }
 
 @theme inline {
@@ -35,6 +38,7 @@
 html,
 body {
   min-height: 100%;
+  min-height: 100svh;
   overscroll-behavior-y: contain;
 }
 
@@ -67,7 +71,8 @@ textarea {
 }
 
 .app-shell {
-  min-height: 100dvh;
+  min-height: 100svh;
+  min-height: var(--app-height, 100svh);
   display: flex;
   flex-direction: column;
   max-width: 480px;
@@ -265,7 +270,7 @@ textarea {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 0;
+  bottom: var(--vv-bottom, 0px);
   width: min(480px, 100%);
   padding: 0.5rem 0.75rem max(0.5rem, var(--safe-bottom));
   background: rgba(7, 31, 28, 0.92);
@@ -306,9 +311,9 @@ textarea {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 0;
+  bottom: var(--vv-bottom, 0px);
   width: min(480px, 100%);
-  max-height: min(88dvh, calc(100dvh - 0.5rem));
+  max-height: min(88dvh, calc(var(--app-height, 100dvh) - 0.5rem));
   overflow: auto;
   background: #103936;
   border-radius: 24px 24px 0 0;
