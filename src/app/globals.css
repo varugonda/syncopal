@@ -17,11 +17,16 @@
   --radius: 18px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  /* Inner nav height (pads + icons/labels), excluding bottom safe inset */
-  --bottom-nav-content: 3.75rem;
   /* Filled by VisualViewportLock; svh fallbacks before JS runs */
   --app-height: 100svh;
   --vv-bottom: 0px;
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
+  :root {
+    --app-height: 100dvh;
+    --vv-bottom: 0px;
+  }
 }
 
 @theme inline {
@@ -37,17 +42,21 @@
 
 html,
 body {
-  min-height: 100%;
-  min-height: 100svh;
+  height: 100%;
+  overflow: hidden;
   overscroll-behavior-y: contain;
 }
 
 html {
   background-color: var(--bg-deep);
+  /* iOS: match the visible frame, not the oversized layout viewport */
+  height: -webkit-fill-available;
 }
 
 body {
   margin: 0;
+  min-height: 100%;
+  min-height: -webkit-fill-available;
   color: var(--ink);
   font-family: var(--font-body), system-ui, sans-serif;
   background-color: var(--bg-deep);
@@ -71,13 +80,27 @@ textarea {
 }
 
 .app-shell {
-  min-height: 100svh;
-  min-height: var(--app-height, 100svh);
+  height: 100%;
+  height: 100dvh;
+  height: -webkit-fill-available;
+  height: var(--app-height, 100dvh);
+  max-height: 100%;
+  max-height: var(--app-height, 100dvh);
   display: flex;
   flex-direction: column;
   max-width: 480px;
   margin: 0 auto;
   position: relative;
+  overflow: hidden;
+}
+
+/* Installed home-screen app: fill the window; don't shrink to a stale vv */
+html[data-display-mode="standalone"] .app-shell {
+  height: 100%;
+  height: 100dvh;
+  height: -webkit-fill-available;
+  height: var(--app-height, 100dvh);
+  max-height: none;
 }
 
 .ptr-root {
@@ -86,11 +109,16 @@ textarea {
   flex-direction: column;
   min-height: 0;
   position: relative;
+  overflow: hidden;
 }
 
 .ptr-content {
   flex: 1;
   min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
   will-change: transform;
 }
 
@@ -122,8 +150,19 @@ textarea {
 
 .app-main {
   flex: 1;
-  padding: calc(1rem + var(--safe-top)) 1rem
-    calc(var(--bottom-nav-content) + max(0.5rem, var(--safe-bottom)));
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  padding: calc(1rem + var(--safe-top)) 1rem 1rem;
+}
+
+/* App routes scroll inside pull-to-refresh, not .app-main */
+.ptr-content > .app-main {
+  overflow: visible;
+  height: auto;
+  min-height: 100%;
 }
 
 .brand-mark {
@@ -267,11 +306,9 @@ textarea {
 }
 
 .bottom-nav {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: var(--vv-bottom, 0px);
-  width: min(480px, 100%);
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
   padding: 0.5rem 0.75rem max(0.5rem, var(--safe-bottom));
   background: rgba(7, 31, 28, 0.92);
   border-top: 1px solid var(--line);
