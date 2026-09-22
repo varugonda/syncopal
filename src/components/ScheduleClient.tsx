@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Camera, LayoutGrid, Rows3 } from "lucide-react";
 import { CalendarMonth } from "@/components/CalendarMonth";
 import { DaySheet } from "@/components/DaySheet";
-import { parseMonthKey, shiftsByDate, toDateKey } from "@/lib/calendar";
+import { parseMonthKey, shiftsByDate, toDateKey, weekStartsOnFromPref, type WeekStartsOn } from "@/lib/calendar";
 import {
   cacheShiftsLocally,
   enqueueShiftMutation,
@@ -20,7 +20,6 @@ import {
 } from "@/lib/actions";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import type { Shift, ShiftType } from "@/lib/types";
-import { weekStartsOnFromPref, type WeekStartsOn } from "@/lib/calendar";
 import { endOfMonth, format, startOfMonth, addMonths, subMonths } from "date-fns";
 
 export function ScheduleClient({
@@ -62,6 +61,8 @@ export function ScheduleClient({
     void saveWeekPref(weekPref === "monday" ? "sunday" : "monday");
   }
 
+  const isFirstLoad = useRef(true);
+
   const load = useCallback(async () => {
     const from = format(startOfMonth(subMonths(month, 1)), "yyyy-MM-dd");
     const to = format(endOfMonth(addMonths(month, 1)), "yyyy-MM-dd");
@@ -77,6 +78,14 @@ export function ScheduleClient({
   }, [month]);
 
   useEffect(() => {
+    void cacheShiftsLocally(initialShifts);
+  }, [initialShifts]);
+
+  useEffect(() => {
+    if (isFirstLoad.current) {
+      isFirstLoad.current = false;
+      return;
+    }
     void load();
   }, [load]);
 
@@ -98,7 +107,9 @@ export function ScheduleClient({
         } else if (item.payload.id) {
           await deleteShiftAction(item.payload.id as string);
         }
-      }).then(load);
+      }).then((didFlush) => {
+        if (didFlush) void load();
+      });
     };
     window.addEventListener("online", sync);
     sync();

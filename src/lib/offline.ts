@@ -68,8 +68,8 @@ export async function flushShiftQueue(
     type: "upsert" | "delete";
     payload: Record<string, unknown>;
   }) => Promise<void>,
-) {
-  if (typeof indexedDB === "undefined" || !navigator.onLine) return;
+): Promise<boolean> {
+  if (typeof indexedDB === "undefined" || !navigator.onLine) return false;
   const db = await openDb();
   const tx = db.transaction(QUEUE, "readwrite");
   const store = tx.objectStore(QUEUE);
@@ -80,8 +80,11 @@ export async function flushShiftQueue(
       req.onerror = () => reject(req.error);
     });
 
+  if (all.length === 0) return false;
+
   for (const item of all) {
     await flushFn(item);
     store.delete(item.id);
   }
+  return true;
 }

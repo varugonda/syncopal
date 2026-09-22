@@ -1,15 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { CalendarMonth } from "@/components/CalendarMonth";
 import { PERSON_COLORS } from "@/lib/shift-dictionary";
 import { findFreeTogetherDays, allOffOnDay } from "@/lib/compare";
 import { shiftsByDate, weekStartsOnFromPref, type WeekStartsOn } from "@/lib/calendar";
-import { loadComparePersonAction } from "@/lib/actions";
+import { loadComparePeopleAction } from "@/lib/actions";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import type { ComparePerson, Profile } from "@/lib/types";
-import { addMonths, endOfMonth, format, startOfMonth } from "date-fns";
+import { endOfMonth, format, startOfMonth } from "date-fns";
 import { X } from "lucide-react";
 
 type FriendOption = { id: string; display_name: string };
@@ -27,7 +26,6 @@ export function CompareClient({
   initialSelectedIds: string[];
   groupMemberIds: string[];
 }) {
-  const searchParams = useSearchParams();
   const weekStartsOn: WeekStartsOn = weekStartsOnFromPref(myProfile.week_starts_on);
   const [month, setMonth] = useState(new Date());
   const [selectedIds, setSelectedIds] = useState<string[]>(() => {
@@ -41,50 +39,49 @@ export function CompareClient({
   const [loading, setLoading] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
-    const u = searchParams.get("u");
-    if (u) {
-      setSelectedIds((prev) => Array.from(new Set([...prev, userId, u])));
-    }
-  }, [searchParams, userId]);
-
-  function colorForPerson(id: string): string {
-    if (id === userId) return PERSON_COLORS[0]!;
-    const friendIdx = friends.findIndex((f) => f.id === id);
-    if (friendIdx >= 0) {
-      return PERSON_COLORS[(friendIdx + 1) % PERSON_COLORS.length]!;
-    }
-    const extras = selectedIds.filter(
-      (sid) => sid !== userId && !friends.some((f) => f.id === sid),
-    );
-    const extraIdx = extras.indexOf(id);
-    return PERSON_COLORS[
-      (friends.length + 1 + Math.max(0, extraIdx)) % PERSON_COLORS.length
-    ]!;
-  }
+  const colorForPerson = useCallback(
+    (id: string): string => {
+      if (id === userId) return PERSON_COLORS[0]!;
+      const friendIdx = friends.findIndex((f) => f.id === id);
+      if (friendIdx >= 0) {
+        return PERSON_COLORS[(friendIdx + 1) % PERSON_COLORS.length]!;
+      }
+      const extras = selectedIds.filter(
+        (sid) => sid !== userId && !friends.some((f) => f.id === sid),
+      );
+      const extraIdx = extras.indexOf(id);
+      return PERSON_COLORS[
+        (friends.length + 1 + Math.max(0, extraIdx)) % PERSON_COLORS.length
+      ]!;
+    },
+    [friends, selectedIds, userId],
+  );
 
   useEffect(() => {
+    let cancelled = false;
     void (async () => {
       setLoading(true);
-      const from = format(startOfMonth(month), "yyyy-MM-dd");
-      const to = format(endOfMonth(addMonths(month, 0)), "yyyy-MM-dd");
-      const nextPeople: ComparePerson[] = [];
-
-      for (const id of selectedIds) {
-        const person = await loadComparePersonAction(id, from, to);
-        if (!person) continue;
-        nextPeople.push({
-          ...person,
-          display_name:
-            id === userId ? `${myProfile.display_name} (you)` : person.display_name,
-          color: colorForPerson(id),
-        });
+      try {
+        const from = format(startOfMonth(month), "yyyy-MM-dd");
+        const to = format(endOfMonth(month), "yyyy-MM-dd");
+        const loaded = await loadComparePeopleAction(selectedIds, from, to);
+        if (cancelled) return;
+        setPeople(
+          loaded.map((person) => ({
+            ...person,
+            display_name:
+              person.id === userId ? `${myProfile.display_name} (you)` : person.display_name,
+            color: colorForPerson(person.id),
+          })),
+        );
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-
-      setPeople(nextPeople);
-      setLoading(false);
     })();
-  }, [selectedIds, month, userId, myProfile.display_name, reloadKey, friends]);
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedIds, month, userId, myProfile.display_name, reloadKey, colorForPerson]);
 
   usePullToRefresh(() => {
     setReloadKey((k) => k + 1);

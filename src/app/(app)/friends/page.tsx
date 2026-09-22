@@ -17,10 +17,13 @@ export default async function FriendsPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
-  const profile = await getProfile(session.user.id);
+  const [profile, rows, initialGroups] = await Promise.all([
+    getProfile(session.user.id),
+    getFriendshipsForUser(session.user.id),
+    getGroupsForUser(session.user.id),
+  ]);
   if (!profile) redirect("/login");
 
-  const rows = await getFriendshipsForUser(session.user.id);
   const mapRow = (f: (typeof rows)[number]) => ({
     friendship: f.friendship,
     profile: f.friendship.requester_id === session.user.id ? f.addressee : f.requester,
@@ -35,11 +38,8 @@ export default async function FriendsPage() {
       .map(mapRow),
   );
 
-  const initialGroups = await getGroupsForUser(session.user.id);
-
   return (
     <FriendsClient
-      userId={session.user.id}
       myInviteCode={profile.invite_code}
       initialFriends={initialFriends}
       initialPending={initialPending}

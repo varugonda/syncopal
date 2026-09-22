@@ -19,14 +19,11 @@ import {
   users,
 } from "@/lib/db/schema";
 import {
-  canViewSchedule,
-  getShareGranularity,
   randomInviteCode,
   requireUserId,
 } from "@/lib/permissions";
-import { getShiftsForRange } from "@/lib/data";
-import { applyGranularity } from "@/lib/compare";
-import type { ShareGranularity, Shift } from "@/lib/types";
+import { getComparePeopleForViewer, getShiftsForRange } from "@/lib/data";
+import type { ShareGranularity } from "@/lib/types";
 
 export async function signUpAction(input: {
   email: string;
@@ -163,38 +160,9 @@ export async function replaceMonthShiftsAction(
       ),
     );
 
-  for (const row of rows) {
-    await db.insert(shifts).values({
-      userId,
-      date: row.date,
-      shiftTypeId: row.shift_type_id,
-      startTime: row.start_time,
-      endTime: row.end_time,
-      note: row.note,
-      updatedAt: new Date(),
-    });
-  }
-
-  revalidatePath("/schedule");
-  revalidatePath("/home");
-  revalidatePath("/compare");
-  return { ok: true as const, replacedFrom: from, replacedTo: to, count: rows.length };
-}
-
-export async function bulkUpsertShiftsAction(
-  rows: {
-    date: string;
-    shift_type_id: string;
-    start_time: string | null;
-    end_time: string | null;
-    note: string | null;
-  }[],
-) {
-  const userId = await requireUserId();
-  for (const row of rows) {
-    await db
-      .insert(shifts)
-      .values({
+  if (rows.length > 0) {
+    await db.insert(shifts).values(
+      rows.map((row) => ({
         userId,
         date: row.date,
         shiftTypeId: row.shift_type_id,
@@ -202,20 +170,14 @@ export async function bulkUpsertShiftsAction(
         endTime: row.end_time,
         note: row.note,
         updatedAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: [shifts.userId, shifts.date],
-        set: {
-          shiftTypeId: row.shift_type_id,
-          startTime: row.start_time,
-          endTime: row.end_time,
-          note: row.note,
-          updatedAt: new Date(),
-        },
-      });
+      })),
+    );
   }
+
   revalidatePath("/schedule");
-  return { ok: true as const };
+  revalidatePath("/home");
+  revalidatePath("/compare");
+  return { ok: true as const, replacedFrom: from, replacedTo: to, count: rows.length };
 }
 
 export async function loadShiftsAction(from: string, to: string) {
@@ -496,32 +458,11 @@ export async function savePushSubscriptionAction(subscription: unknown) {
   return { ok: true as const };
 }
 
-export async function loadComparePersonAction(
-  targetUserId: string,
+export async function loadComparePeopleAction(
+  targetUserIds: string[],
   from: string,
   to: string,
-): Promise<{
-  id: string;
-  display_name: string;
-  shifts: Shift[];
-  granularity: ShareGranularity;
-} | null> {
+) {
   const viewerId = await requireUserId();
-  const allowed = await canViewSchedule(targetUserId, viewerId);
-  if (!allowed) return null;
-
-  const user = await db.query.users.findFirst({
-    where: eq(users.id, targetUserId),
-  });
-  if (!user) return null;
-
-  const granularity = await getShareGranularity(targetUserId, viewerId);
-  const raw = await getShiftsForRange(targetUserId, from, to);
-
-  return {
-    id: user.id,
-    display_name: user.displayName,
-    shifts: applyGranularity(raw, granularity),
-    granularity,
-  };
+  return getComparePeopleForViewer(viewerId, targetUserIds, from, to);
 }

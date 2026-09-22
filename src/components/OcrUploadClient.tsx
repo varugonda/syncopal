@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { format, getDaysInMonth } from "date-fns";
-import { runScheduleOcr, type OcrWeekStartsOn } from "@/lib/ocr/parse-calendar";
 import { SCHEDULE_COLOR_LEGEND } from "@/lib/ocr/color-map";
 import { replaceMonthShiftsAction, setWeekStartsOnAction } from "@/lib/actions";
 import { weekStartsOnFromPref } from "@/lib/calendar";
@@ -40,12 +39,10 @@ function ensureFullMonth(
 
 export function OcrUploadClient({
   shiftTypes,
-  userId,
   weekStartsOnPref = "sunday",
   showOcrDebug = false,
 }: {
   shiftTypes: ShiftType[];
-  userId: string;
   weekStartsOnPref?: "sunday" | "monday";
   /** Color legend + per-day confidence (owner/debug only). */
   showOcrDebug?: boolean;
@@ -56,7 +53,7 @@ export function OcrUploadClient({
   const [year, setYear] = useState(new Date().getFullYear());
   const [month, setMonth] = useState(new Date().getMonth());
   const [weekPref, setWeekPref] = useState<"sunday" | "monday">(weekStartsOnPref);
-  const weekStartsOn: OcrWeekStartsOn = weekStartsOnFromPref(weekPref);
+  const weekStartsOn = weekStartsOnFromPref(weekPref);
   const [progress, setProgress] = useState(0);
   const [running, setRunning] = useState(false);
   const [days, setDays] = useState<ParsedOcrDay[]>([]);
@@ -108,6 +105,7 @@ export function OcrUploadClient({
     setProgress(0);
     setDays([]);
     try {
+      const { runScheduleOcr } = await import("@/lib/ocr/parse-calendar");
       const result = await runScheduleOcr(file, year, month, setProgress, {
         preferredWeekStartsOn: weekStartsOn,
         forceWeekStartsOn: weekStartsOn,
@@ -375,7 +373,6 @@ export function OcrUploadClient({
           </button>
         </div>
       )}
-      <span style={{ display: "none" }}>{userId}</span>
     </div>
   );
 }

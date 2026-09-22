@@ -8,9 +8,18 @@ if (!connectionString && process.env.NODE_ENV === "production") {
   throw new Error("DATABASE_URL is not set");
 }
 
-const client = postgres(connectionString || "postgres://localhost:5432/syncopal", {
-  prepare: false,
-  max: 10,
-});
+const globalForDb = globalThis as unknown as {
+  postgres?: ReturnType<typeof postgres>;
+};
+
+const client =
+  globalForDb.postgres ??
+  postgres(connectionString || "postgres://localhost:5432/syncopal", {
+    prepare: false,
+    // One connection per process; Neon pooler handles multiplexing.
+    max: 1,
+  });
+
+globalForDb.postgres = client;
 
 export const db = drizzle(client, { schema });

@@ -59,6 +59,7 @@ export function BottomNav() {
           <Link
             key={href}
             href={href}
+            prefetch
             className={`nav-item ${active ? "active" : ""}`}
           >
             <Icon size={20} strokeWidth={active ? 2.4 : 2} />

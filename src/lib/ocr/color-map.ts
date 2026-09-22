@@ -147,14 +147,6 @@ export const SCHEDULE_COLOR_LEGEND = [
   },
 ] as const;
 
-export const SHIFT_TYPE_DISPLAY_COLORS: Record<string, string> = {
-  night: "#a973cf",
-  vacation: "#6e9077",
-  day: "#2563eb",
-  education: "#3b82f6",
-  pending: "#d4a017",
-};
-
 export async function loadImageToCanvas(
   source: File | Blob | string,
 ): Promise<HTMLCanvasElement> {
@@ -177,72 +169,4 @@ export async function loadImageToCanvas(
   } finally {
     if (typeof source !== "string") URL.revokeObjectURL(url);
   }
-}
-
-/**
- * Detect the small color chip inside a day cell (not a full-cell fill).
- * Returns the chip family, or "none" if empty / only red.
- */
-export function sampleCellColor(
-  canvas: HTMLCanvasElement,
-  bbox: { x0: number; y0: number; x1: number; y1: number },
-): ScheduleColorFamily {
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return "none";
-
-  // Keep most of the cell — chips are small and sit in the middle/lower area
-  const padX = Math.max(1, (bbox.x1 - bbox.x0) * 0.08);
-  const padY = Math.max(1, (bbox.y1 - bbox.y0) * 0.08);
-  const x0 = Math.max(0, Math.floor(bbox.x0 + padX));
-  const y0 = Math.max(0, Math.floor(bbox.y0 + padY));
-  const x1 = Math.min(canvas.width, Math.ceil(bbox.x1 - padX));
-  const y1 = Math.min(canvas.height, Math.ceil(bbox.y1 - padY));
-  const w = Math.max(1, x1 - x0);
-  const h = Math.max(1, y1 - y0);
-
-  let data: ImageData;
-  try {
-    data = ctx.getImageData(x0, y0, w, h);
-  } catch {
-    return "none";
-  }
-
-  const counts: Record<ScheduleColorFamily, number> = {
-    purple: 0,
-    green: 0,
-    blue: 0,
-    red: 0,
-    none: 0,
-  };
-
-  // Dense sample — chips can be only ~20–40px
-  const step = Math.max(1, Math.floor(Math.min(w, h) / 40));
-  for (let py = 0; py < h; py += step) {
-    for (let px = 0; px < w; px += step) {
-      const i = (py * w + px) * 4;
-      if (data.data[i + 3] < 128) continue;
-      counts[
-        classifyScheduleColor(data.data[i], data.data[i + 1], data.data[i + 2])
-      ] += 1;
-    }
-  }
-
-  // Chip size threshold (scaled loosely to cell size)
-  const minChip = Math.max(8, Math.floor((w * h) / (step * step) * 0.02));
-
-  const ranked = (["purple", "green", "blue", "red"] as const)
-    .map((k) => ({ k, n: counts[k] }))
-    .filter((x) => x.n >= minChip)
-    .sort((a, b) => b.n - a.n);
-
-  if (ranked.length === 0) return "none";
-
-  const best = ranked[0];
-  // If red is the strongest chip, leave the day out
-  if (best.k === "red") return "none";
-  // If red is close to the winner, treat as ambiguous → leave out
-  const redCount = counts.red;
-  if (redCount >= minChip && redCount >= best.n * 0.7) return "none";
-
-  return best.k;
 }

@@ -14,7 +14,6 @@ export default async function UploadPage() {
   return (
     <OcrUploadClient
       shiftTypes={shiftTypes}
-      userId={session.user.id}
       weekStartsOnPref={profile?.week_starts_on ?? "sunday"}
       showOcrDebug={canViewOcrDebug(profile?.email, profile?.display_name)}
     />

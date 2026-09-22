@@ -19,13 +19,11 @@ type FriendRow = {
 };
 
 export function FriendsClient({
-  userId,
   myInviteCode,
   initialFriends,
   initialPending,
   initialGroups,
 }: {
-  userId: string;
   myInviteCode: string;
   initialFriends: FriendRow[];
   initialPending: FriendRow[];
@@ -443,7 +441,6 @@ export function FriendsClient({
           {error ?? message}
         </p>
       )}
-      <span style={{ display: "none" }}>{userId}</span>
     </div>
   );
 }

@@ -6,11 +6,13 @@ import { HomeRoster } from "@/components/HomeRoster";
 export default async function HomePage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  const profile = await getProfile(session.user.id);
-  if (!profile) redirect("/login");
 
-  const { from, to } = await getMonthWindow(new Date());
-  const myShifts = await getShiftsForRange(session.user.id, from, to);
+  const { from, to } = getMonthWindow(new Date());
+  const [profile, myShifts] = await Promise.all([
+    getProfile(session.user.id),
+    getShiftsForRange(session.user.id, from, to),
+  ]);
+  if (!profile) redirect("/login");
 
   return (
     <div style={{ display: "grid", gap: "1.15rem" }}>

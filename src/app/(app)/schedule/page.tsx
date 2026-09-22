@@ -20,7 +20,7 @@ export default async function SchedulePage({
 
   const params = await searchParams;
   const focusMonth = await getScheduleFocusMonth(session.user.id, params.month);
-  const { from, to } = await getMonthWindow(focusMonth);
+  const { from, to } = getMonthWindow(focusMonth);
   const [shifts, shiftTypes, profile] = await Promise.all([
     getShiftsForRange(session.user.id, from, to),
     getShiftTypes(session.user.id),
