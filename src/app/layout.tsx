@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Figtree } from "next/font/google";
-import { VisualViewportLock } from "@/components/VisualViewportLock";
 import "./globals.css";
 
 const display = Fraunces({
@@ -85,10 +84,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${display.variable} ${body.variable} h-full`}>
-      <body className="antialiased">
-        <VisualViewportLock />
-        {children}
-      </body>
+      <body className="min-h-full antialiased">{children}</body>
     </html>
   );
 }

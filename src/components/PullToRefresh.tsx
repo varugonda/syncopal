@@ -17,17 +17,6 @@ function canStartPull(target: EventTarget | null) {
   return true;
 }
 
-function scrollTopFor(target: EventTarget | null) {
-  if (target instanceof Element) {
-    const scroller = target.closest(".ptr-content");
-    if (scroller) return scroller.scrollTop;
-  }
-  return (
-    document.querySelector(".ptr-content")?.scrollTop ??
-    window.scrollY
-  );
-}
-
 export function PullToRefresh({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const startY = useRef(0);
@@ -56,7 +45,7 @@ export function PullToRefresh({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const onStart = (e: TouchEvent) => {
       if (refreshing) return;
-      if (scrollTopFor(e.target) > 1) return;
+      if (window.scrollY > 1) return;
       if (!canStartPull(e.target)) return;
       startY.current = e.touches[0]?.clientY ?? 0;
       pulling.current = true;
@@ -64,7 +53,7 @@ export function PullToRefresh({ children }: { children: React.ReactNode }) {
 
     const onMove = (e: TouchEvent) => {
       if (!pulling.current || refreshing) return;
-      if (scrollTopFor(e.target) > 1) {
+      if (window.scrollY > 1) {
         pulling.current = false;
         setPull(0);
         return;
