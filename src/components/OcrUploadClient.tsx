@@ -9,6 +9,8 @@ import { SCHEDULE_COLOR_LEGEND } from "@/lib/ocr/color-map";
 import { replaceMonthShiftsAction, setWeekStartsOnAction } from "@/lib/actions";
 import { weekStartsOnFromPref } from "@/lib/calendar";
 import type { ParsedOcrDay, ShiftType } from "@/lib/types";
+// BETA: ocr-misread-report — remove with src/beta/
+import { ReportOcrMisreadButton } from "@/beta/ocr-misread-report/ReportOcrMisreadButton";
 
 function ensureFullMonth(
   parsed: ParsedOcrDay[],
@@ -301,6 +303,17 @@ export function OcrUploadClient({
         <p style={{ color: "var(--teal)", margin: 0 }}>
           {info}
         </p>
+      )}
+
+      {/* BETA: ocr-misread-report — remove with src/beta/ */}
+      {days.length > 0 && (
+        <ReportOcrMisreadButton
+          year={year}
+          month={month}
+          keptCount={keptCount}
+          skippedCount={skippedCount}
+          screenshot={file}
+        />
       )}
 
       {days.length > 0 && (
