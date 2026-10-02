@@ -128,57 +128,17 @@ export function getMonthWindow(anchor = new Date()) {
 /**
  * Month the schedule tab should open on:
  * - explicit `yyyy-MM` query when valid
- * - else current month if it has shifts
- * - else nearest upcoming shift's month, else most recent past month
- * - else current month
+ * - otherwise the current month
  */
 export async function getScheduleFocusMonth(
   userId: string,
   monthParam?: string | null,
   now = new Date(),
 ): Promise<Date> {
+  void userId;
   const fromParam = monthParam ? parseMonthKey(monthParam) : null;
   if (fromParam) return fromParam;
-
-  const today = format(now, "yyyy-MM-dd");
-  const currentMonth = startOfMonth(now);
-  const currentFrom = format(currentMonth, "yyyy-MM-dd");
-  const currentTo = format(endOfMonth(currentMonth), "yyyy-MM-dd");
-
-  const [inCurrent] = await db
-    .select({ date: shifts.date })
-    .from(shifts)
-    .where(
-      and(
-        eq(shifts.userId, userId),
-        gte(shifts.date, currentFrom),
-        lte(shifts.date, currentTo),
-      ),
-    )
-    .limit(1);
-  if (inCurrent) return currentMonth;
-
-  const [[upcoming], [past]] = await Promise.all([
-    db
-      .select({ date: shifts.date })
-      .from(shifts)
-      .where(and(eq(shifts.userId, userId), gte(shifts.date, today)))
-      .orderBy(asc(shifts.date))
-      .limit(1),
-    db
-      .select({ date: shifts.date })
-      .from(shifts)
-      .where(and(eq(shifts.userId, userId), lte(shifts.date, today)))
-      .orderBy(desc(shifts.date))
-      .limit(1),
-  ]);
-  const nearest = upcoming ?? past;
-  if (nearest) {
-    const key = normalizeDateKey(nearest.date).slice(0, 7);
-    return parseMonthKey(key) ?? currentMonth;
-  }
-
-  return currentMonth;
+  return startOfMonth(now);
 }
 
 export async function getFriendshipsForUser(userId: string) {
