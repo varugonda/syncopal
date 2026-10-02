@@ -31,14 +31,12 @@ export function ProfileClient({
   friends,
   shares: initialShares,
   colorPrefs: initialColors,
-  showOcrDebug = false,
 }: {
   profile: Profile;
   shiftTypes: ShiftType[];
   friends: FriendOpt[];
   shares: ScheduleShare[];
   colorPrefs: Record<string, string>;
-  showOcrDebug?: boolean;
 }) {
   const router = useRouter();
   const [profile, setProfile] = useState(initial);
@@ -412,65 +410,63 @@ export function ProfileClient({
         )}
       </div>
 
-      {showOcrDebug && (
-        <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
-          <button
-            type="button"
-            onClick={() => setColorsOpen((open) => !open)}
-            aria-expanded={colorsOpen}
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
+        <button
+          type="button"
+          onClick={() => setColorsOpen((open) => !open)}
+          aria-expanded={colorsOpen}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+            width: "100%",
+            margin: 0,
+            padding: 0,
+            border: "none",
+            background: "transparent",
+            color: "inherit",
+            cursor: "pointer",
+            textAlign: "left",
+          }}
+        >
+          <div>
+            <h2 style={{ margin: 0, fontSize: "1rem" }}>Screenshot color recognition</h2>
+            <p style={{ margin: "0.35rem 0 0", color: "var(--ink-muted)", fontSize: "0.9rem" }}>
+              Match each shift type to the chip color on your schedule screenshots so uploads classify days correctly.
+            </p>
+          </div>
+          <ChevronDown
+            size={20}
             style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "0.75rem",
-              width: "100%",
-              margin: 0,
-              padding: 0,
-              border: "none",
-              background: "transparent",
-              color: "inherit",
-              cursor: "pointer",
-              textAlign: "left",
+              flexShrink: 0,
+              color: "var(--ink-muted)",
+              transform: colorsOpen ? "rotate(180deg)" : "none",
+              transition: "transform 0.15s ease",
             }}
-          >
-            <div>
-              <h2 style={{ margin: 0, fontSize: "1rem" }}>Screenshot color recognition</h2>
-              <p style={{ margin: "0.35rem 0 0", color: "var(--ink-muted)", fontSize: "0.9rem" }}>
-                Match each shift type to the chip color on your schedule screenshots so uploads classify days correctly.
-              </p>
-            </div>
-            <ChevronDown
-              size={20}
-              style={{
-                flexShrink: 0,
-                color: "var(--ink-muted)",
-                transform: colorsOpen ? "rotate(180deg)" : "none",
-                transition: "transform 0.15s ease",
-              }}
-            />
-          </button>
-          {colorsOpen &&
-            shiftTypes
-              .filter((t) => t.is_system || t.user_id === profile.id)
-              .map((t) => (
-                <label
-                  key={t.id}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <span>{t.label}</span>
-                  <input
-                    type="color"
-                    value={colors[t.id] ?? t.color}
-                    onChange={(e) => saveColor(t.id, e.target.value)}
-                  />
-                </label>
-              ))}
-        </div>
-      )}
+          />
+        </button>
+        {colorsOpen &&
+          shiftTypes
+            .filter((t) => !t.is_off && (t.is_system || t.user_id === profile.id))
+            .map((t) => (
+              <label
+                key={t.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <span>{t.label}</span>
+                <input
+                  type="color"
+                  value={colors[t.id] ?? t.color}
+                  onChange={(e) => saveColor(t.id, e.target.value)}
+                />
+              </label>
+            ))}
+      </div>
 
       <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
         <button

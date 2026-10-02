@@ -399,20 +399,40 @@ export async function setFriendShareAction(
 
 export async function saveColorPrefAction(shiftTypeId: string, color: string) {
   const userId = await requireUserId();
+  const hex = color.trim();
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) {
+    return { ok: false as const, error: "Invalid color" };
+  }
+
+  // Only system types or this user's own types — never another account's.
+  const [type] = await db
+    .select({ id: shiftTypes.id, userId: shiftTypes.userId, isSystem: shiftTypes.isSystem })
+    .from(shiftTypes)
+    .where(
+      and(
+        eq(shiftTypes.id, shiftTypeId),
+        or(eq(shiftTypes.isSystem, true), eq(shiftTypes.userId, userId)),
+      ),
+    )
+    .limit(1);
+  if (!type) {
+    return { ok: false as const, error: "Shift type not found" };
+  }
+
+  // Prefs are always scoped to (userId, shiftTypeId) — never write shared
+  // shift_types.color so one account cannot change another user's palette.
   await db
     .insert(shiftColorPrefs)
-    .values({ userId, shiftTypeId, color })
+    .values({ userId, shiftTypeId, color: hex })
     .onConflictDoUpdate({
       target: [shiftColorPrefs.userId, shiftColorPrefs.shiftTypeId],
-      set: { color },
+      set: { color: hex },
     });
 
-  await db
-    .update(shiftTypes)
-    .set({ color })
-    .where(and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.userId, userId)));
-
   revalidatePath("/profile");
+  revalidatePath("/schedule");
+  revalidatePath("/home");
+  revalidatePath("/compare");
   return { ok: true as const };
 }
 

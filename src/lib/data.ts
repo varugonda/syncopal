@@ -36,22 +36,24 @@ export async function getProfile(userId: string): Promise<Profile | null> {
 }
 
 export async function getShiftTypes(userId: string): Promise<ShiftType[]> {
-  const [rows, timePrefs] = await Promise.all([
+  const [rows, timePrefs, colorPrefs] = await Promise.all([
     db
       .select()
       .from(shiftTypes)
       .where(or(eq(shiftTypes.isSystem, true), eq(shiftTypes.userId, userId)))
       .orderBy(asc(shiftTypes.label)),
     getTimePrefs(userId),
+    getColorPrefs(userId),
   ]);
   return rows.map((row) => {
     const mapped = mapShiftType(row);
-    const pref = timePrefs[row.id];
-    if (!pref) return mapped;
+    const timePref = timePrefs[row.id];
+    const color = colorPrefs[row.id] ?? mapped.color;
     return {
       ...mapped,
-      default_start: pref.default_start,
-      default_end: pref.default_end,
+      color,
+      default_start: timePref?.default_start ?? mapped.default_start,
+      default_end: timePref?.default_end ?? mapped.default_end,
     };
   });
 }
@@ -99,7 +101,22 @@ export async function getShiftsForUsers(
     )
     .orderBy(shifts.date);
 
-  return rows.map(({ shift, type }) => mapJoinedShift(shift, type));
+  const colorPrefByUser = new Map<string, Record<string, string>>();
+  await Promise.all(
+    userIds.map(async (id) => {
+      colorPrefByUser.set(id, await getColorPrefs(id));
+    }),
+  );
+
+  return rows.map(({ shift, type }) => {
+    const mapped = mapJoinedShift(shift, type);
+    const prefColor = colorPrefByUser.get(shift.userId)?.[type.id];
+    if (!prefColor || !mapped.shift_type) return mapped;
+    return {
+      ...mapped,
+      shift_type: { ...mapped.shift_type, color: prefColor },
+    };
+  });
 }
 
 export function getMonthWindow(anchor = new Date()) {
