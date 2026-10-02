@@ -144,32 +144,64 @@ function findChips(canvas: HTMLCanvasElement): Chip[] {
 
   // Solid legend chips are compact squares. The "today" highlight is a hollow
   // blue rectangle around the cell — large bbox, low fill density.
-  // Size reference from roughly-square non-blue chips so pending half-chips
-  // don't drag the median down and reject real blue day chips.
   const nonBlue = raw.filter((c) => c.family !== "blue");
+  const dayLike = raw.filter(isCompactDayChip);
+  const blueDayLike = dayLike.filter((c) => c.family === "blue");
   const squareRefs = nonBlue.filter((c) => c.bw / c.bh >= 0.7 && c.bw / c.bh <= 1.4);
-  const refPool = squareRefs.length >= 3 ? squareRefs : nonBlue;
+  const blueSquareRefs = blueDayLike.filter(
+    (c) => c.bw / c.bh >= 0.7 && c.bw / c.bh <= 1.4,
+  );
+  const refPool =
+    squareRefs.length >= 3
+      ? squareRefs
+      : nonBlue.length >= 3
+        ? nonBlue
+        : blueSquareRefs.length >= 3
+          ? blueSquareRefs
+          : [...nonBlue, ...blueDayLike];
   const refNs = refPool.map((c) => c.n).sort((a, b) => a - b);
   const medianN = refNs.length > 0 ? refNs[Math.floor(refNs.length / 2)]! : 40;
-  const solidYs = nonBlue.map((c) => c.y).sort((a, b) => a - b);
+
+  // Y band: use day-like chips (incl. blue-only months). Non-blue alone can be
+  // a spurious week-row tint and reject every real blue chip.
+  const bandSource =
+    dayLike.length >= 4 ? dayLike : nonBlue.length >= 2 ? nonBlue : raw;
+  const bandYs = bandSource.map((c) => c.y).sort((a, b) => a - b);
   const yLo =
-    solidYs.length > 0
-      ? solidYs[Math.floor(solidYs.length * 0.05)]!
-      : 0;
+    bandYs.length > 0 ? bandYs[Math.floor(bandYs.length * 0.05)]! : yMin;
   const yHi =
-    solidYs.length > 0
-      ? solidYs[Math.min(solidYs.length - 1, Math.floor(solidYs.length * 0.95))]!
-      : canvas.height;
+    bandYs.length > 0
+      ? bandYs[Math.min(bandYs.length - 1, Math.floor(bandYs.length * 0.95))]!
+      : yMax;
+  let gridTop = Math.max(yMin, yLo - Math.max(24, (yHi - yLo) * 0.12));
+  // Toolbar icons sit above the grid in a separate y-band (large gap before row 1).
+  if (dayLike.length >= 6) {
+    const ys = [...new Set(dayLike.map((c) => Math.round(c.y)))].sort(
+      (a, b) => a - b,
+    );
+    let maxGap = 0;
+    let gapBelow = ys[0]!;
+    for (let i = 1; i < ys.length; i++) {
+      const gap = ys[i]! - ys[i - 1]!;
+      if (gap > maxGap) {
+        maxGap = gap;
+        gapBelow = ys[i]!;
+      }
+    }
+    if (maxGap >= 40) {
+      gridTop = Math.max(gridTop, gapBelow - 24);
+    }
+  }
 
   const filtered = raw.filter((c) => {
+    if (isWeekRowTint(c)) return false;
     if (c.family !== "blue") return true;
-    // Drop selection rings (hollow / huge) and toolbar blues (above the chip band)
+    // Drop selection rings (hollow / huge) and toolbar blues (above the grid)
     if (c.density < 0.45) return false;
     const aspect = c.bw / Math.max(1, c.bh);
     if (aspect < 0.55 || aspect > 1.85) return false;
-    // Allow a wider n band — phone screenshots have many more sample points
     if (c.n < medianN * 0.3 || c.n > medianN * 2.5) return false;
-    if (c.y < yLo - 20 || c.y > yHi + 20) return false;
+    if (c.y < gridTop || c.y < yLo - 20 || c.y > yHi + 20) return false;
     return true;
   });
 
@@ -215,6 +247,20 @@ function findChips(canvas: HTMLCanvasElement): Chip[] {
 }
 
 type DayHit = { family: Chip["family"]; pending: boolean };
+
+/** Compact filled squares in day cells — not toolbar icons or selection rings. */
+function isCompactDayChip(c: Omit<Chip, "pending">): boolean {
+  if (c.density < 0.45) return false;
+  const aspect = c.bw / Math.max(1, c.bh);
+  return aspect >= 0.55 && aspect <= 1.85;
+}
+
+/** Faint week-row purple tint — not a shift chip. */
+function isWeekRowTint(c: Omit<Chip, "pending">): boolean {
+  if (c.family !== "purple") return false;
+  const aspect = c.bw / Math.max(1, c.bh);
+  return aspect < 0.45 && c.n < 24;
+}
 
 function assignChipToDay(
   dayFamily: Map<number, DayHit>,

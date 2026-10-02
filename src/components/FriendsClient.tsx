@@ -42,13 +42,22 @@ export function FriendsClient({
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  function showToast(text: string) {
+    setToast(text);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2500);
+  }
 
   useEffect(() => {
     setFriends(initialFriends);
@@ -89,12 +98,7 @@ export function FriendsClient({
       });
     }
     setCode("");
-    const name = "name" in result ? result.name : "friend";
-    setMessage(
-      acceptedExisting
-        ? `You're now friends with ${name}`
-        : `Request sent to ${name}`,
-    );
+    showToast(acceptedExisting ? "You're now friends" : "Friend request sent");
     refresh();
   }
 
@@ -440,6 +444,12 @@ export function FriendsClient({
         <p style={{ margin: 0, color: error ? "var(--danger)" : "var(--teal)" }}>
           {error ?? message}
         </p>
+      )}
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <Check size={16} />
+          {toast}
+        </div>
       )}
     </div>
   );

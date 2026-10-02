@@ -228,7 +228,6 @@ export async function sendFriendRequestAction(inviteCode: string) {
     revalidatePath("/friends");
     return {
       ok: true as const,
-      name: target.displayName,
       targetId: target.id,
       accepted: true as const,
     };
@@ -245,7 +244,7 @@ export async function sendFriendRequestAction(inviteCode: string) {
   }
 
   revalidatePath("/friends");
-  return { ok: true as const, name: target.displayName, targetId: target.id };
+  return { ok: true as const, targetId: target.id };
 }
 
 export async function respondFriendRequestAction(
