@@ -37,7 +37,6 @@ export function DaySheet({
   const [typeId, setTypeId] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const [note, setNote] = useState("");
   const [assignment, setAssignment] = useState("");
   const [saving, setSaving] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -58,7 +57,6 @@ export function DaySheet({
     setTypeId(t?.id ?? "");
     setStart(shift?.start_time?.slice(0, 5) ?? t?.default_start?.slice(0, 5) ?? "");
     setEnd(shift?.end_time?.slice(0, 5) ?? t?.default_end?.slice(0, 5) ?? "");
-    setNote(shift?.note ?? "");
     setAssignment(shift?.assignment ?? "");
   }, [open, shift, shiftTypes, defaultShiftTypeId]);
 
@@ -174,17 +172,6 @@ export function DaySheet({
             </div>
           )}
 
-          <div className="field">
-            <label htmlFor="note">Note</label>
-            <textarea
-              id="note"
-              rows={2}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Unit, assignment…"
-            />
-          </div>
-
           <button
             type="button"
             className="btn btn-primary"
@@ -196,7 +183,7 @@ export function DaySheet({
                   shift_type_id: typeId,
                   start_time: selectedType?.is_off ? null : start || null,
                   end_time: selectedType?.is_off ? null : end || null,
-                  note: note || null,
+                  note: shift?.note ?? null,
                   assignment: selectedType?.is_off ? null : assignment || null,
                 });
                 onClose();
