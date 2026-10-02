@@ -22,6 +22,16 @@ function googleNotice(code: string | undefined) {
       return "Google did not grant ongoing access. Remove Syncopal from your Google account permissions and try again.";
     case "config":
       return "Google Calendar is not set up on this server yet.";
+    case "state":
+      return "The connection didn't stay signed in across Google. Try again from this same site address.";
+    case "invalid_client":
+      return "Google rejected the client secret on the server. Check GOOGLE_CLIENT_SECRET and redeploy.";
+    case "redirect_uri_mismatch":
+      return "The callback address doesn't match Google Cloud. It must be the site address plus /api/google/callback.";
+    case "exchange":
+      return "Google didn't finish signing you in. Try connecting again.";
+    case "calendar":
+      return "Google signed you in, but the Syncopal calendar could not be created. Enable the Calendar API, then try again.";
     case "failed":
       return "Could not connect Google Calendar. Try again.";
     default:

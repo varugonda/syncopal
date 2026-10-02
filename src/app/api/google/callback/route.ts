@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   const state = request.nextUrl.searchParams.get("state") ?? "";
   const cookie = request.cookies.get(STATE_COOKIE)?.value ?? "";
   if (!cookie || !state || !safeEqual(cookie, state)) {
-    return finish(origin, "failed");
+    return finish(origin, "state");
   }
 
   if (request.nextUrl.searchParams.get("error")) {
@@ -41,7 +41,10 @@ export async function GET(request: NextRequest) {
   if (!code) return finish(origin, "failed");
 
   const tokens = await exchangeGoogleCode(code);
-  if ("error" in tokens) return finish(origin, "failed");
+  if ("error" in tokens) {
+    const known = tokens.error === "invalid_client" || tokens.error === "redirect_uri_mismatch";
+    return finish(origin, known ? tokens.error : "exchange");
+  }
   if (!tokens.refreshToken) return finish(origin, "token");
 
   try {
@@ -54,6 +57,6 @@ export async function GET(request: NextRequest) {
     const status = "error" in connected && connected.error ? connected.error : "connected";
     return finish(origin, status);
   } catch {
-    return finish(origin, "failed");
+    return finish(origin, "calendar");
   }
 }
