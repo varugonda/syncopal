@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { CalendarMonth } from "@/components/CalendarMonth";
 import { PERSON_COLORS } from "@/lib/shift-dictionary";
 import { findFreeTogetherDays, allOffOnDay } from "@/lib/compare";
@@ -38,6 +39,11 @@ export function CompareClient({
   const [dayDetail, setDayDetail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const colorForPerson = useCallback(
     (id: string): string => {
@@ -265,50 +271,53 @@ export function CompareClient({
         />
       )}
 
-      {dayDetail && (
-        <>
-          <div className="sheet-backdrop" onClick={() => setDayDetail(null)} />
-          <div className="sheet" role="dialog">
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.75rem" }}>
-              <h3 className="brand-mark" style={{ margin: 0, fontSize: "1.3rem" }}>
-                {dayDetail}
-              </h3>
-              <button type="button" className="btn btn-secondary" style={{ padding: "0.45rem" }} onClick={() => setDayDetail(null)}>
-                <X size={16} />
-              </button>
+      {dayDetail &&
+        mounted &&
+        createPortal(
+          <>
+            <div className="sheet-backdrop" onClick={() => setDayDetail(null)} />
+            <div className="sheet" role="dialog" aria-modal="true">
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.75rem" }}>
+                <h3 className="brand-mark" style={{ margin: 0, fontSize: "1.3rem" }}>
+                  {dayDetail}
+                </h3>
+                <button type="button" className="btn btn-secondary" style={{ padding: "0.45rem" }} onClick={() => setDayDetail(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+              {allOffOnDay(people, dayDetail) && people.length > 1 && (
+                <p style={{ color: "var(--teal)", marginTop: 0 }}>Everyone selected is free</p>
+              )}
+              <div style={{ display: "grid", gap: "0.55rem" }}>
+                {detailPeople.map((p) => (
+                  <div
+                    key={p.id}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: "0.5rem",
+                      padding: "0.65rem",
+                      borderRadius: 12,
+                      background: "rgba(0,0,0,0.22)",
+                    }}
+                  >
+                    <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span className="dot" style={{ background: p.color }} />
+                      {p.display_name}
+                    </span>
+                    <strong>
+                      {p.shift?.shift_type?.label ?? "Off"}
+                      {p.shift?.start_time
+                        ? ` · ${String(p.shift.start_time).slice(0, 5)}–${String(p.shift.end_time ?? "").slice(0, 5)}`
+                        : ""}
+                    </strong>
+                  </div>
+                ))}
+              </div>
             </div>
-            {allOffOnDay(people, dayDetail) && people.length > 1 && (
-              <p style={{ color: "var(--teal)", marginTop: 0 }}>Everyone selected is free</p>
-            )}
-            <div style={{ display: "grid", gap: "0.55rem" }}>
-              {detailPeople.map((p) => (
-                <div
-                  key={p.id}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: "0.5rem",
-                    padding: "0.65rem",
-                    borderRadius: 12,
-                    background: "rgba(0,0,0,0.22)",
-                  }}
-                >
-                  <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span className="dot" style={{ background: p.color }} />
-                    {p.display_name}
-                  </span>
-                  <strong>
-                    {p.shift?.shift_type?.label ?? "Off"}
-                    {p.shift?.start_time
-                      ? ` · ${String(p.shift.start_time).slice(0, 5)}–${String(p.shift.end_time ?? "").slice(0, 5)}`
-                      : ""}
-                  </strong>
-                </div>
-              ))}
-            </div>
-          </div>
-        </>
-      )}
+          </>,
+          document.body,
+        )}
     </div>
   );
 }

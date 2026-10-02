@@ -32,7 +32,14 @@ const addresseeUsers = alias(users, "addressee_users");
 
 export async function getProfile(userId: string): Promise<Profile | null> {
   const [row] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-  return row ? mapUser(row) : null;
+  if (!row) return null;
+  return {
+    ...mapUser(row),
+    timezone: row.timezone,
+    google_connected: Boolean(row.googleRefreshToken && row.googleCalendarId),
+    google_account_email: row.googleAccountEmail,
+    google_sync_error: row.googleSyncError,
+  };
 }
 
 export async function getShiftTypes(userId: string): Promise<ShiftType[]> {

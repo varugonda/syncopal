@@ -14,6 +14,10 @@ export function mapUser(u: typeof users.$inferSelect): Profile {
     default_shift_type_id: u.defaultShiftTypeId ?? null,
     week_starts_on: (u.weekStartsOn === "monday" ? "monday" : "sunday") as Profile["week_starts_on"],
     email: u.email,
+    timezone: null,
+    google_connected: false,
+    google_account_email: null,
+    google_sync_error: null,
   };
 }
 

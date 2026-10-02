@@ -23,6 +23,14 @@ import {
   requireUserId,
 } from "@/lib/permissions";
 import { getComparePeopleForViewer, getShiftsForRange } from "@/lib/data";
+import {
+  disconnectGoogle,
+  isValidTimeZone,
+  removeGoogleEvent,
+  resyncAllShifts,
+  syncReplacedMonth,
+  syncShiftById,
+} from "@/lib/google-calendar";
 import type { ShareGranularity } from "@/lib/types";
 
 export async function signUpAction(input: {
@@ -99,7 +107,7 @@ export async function upsertShiftAction(input: {
 }) {
   const userId = await requireUserId();
   const assignment = input.assignment?.trim() || null;
-  await db
+  const [saved] = await db
     .insert(shifts)
     .values({
       userId,
@@ -121,19 +129,27 @@ export async function upsertShiftAction(input: {
         assignment,
         updatedAt: new Date(),
       },
-    });
+    })
+    .returning({ id: shifts.id });
   revalidatePath("/schedule");
   revalidatePath("/home");
+  if (saved) await syncShiftById(userId, saved.id);
   return { ok: true as const };
 }
 
 export async function deleteShiftAction(shiftId: string) {
   const userId = await requireUserId();
+  const [existing] = await db
+    .select({ googleEventId: shifts.googleEventId })
+    .from(shifts)
+    .where(and(eq(shifts.id, shiftId), eq(shifts.userId, userId)))
+    .limit(1);
   await db
     .delete(shifts)
     .where(and(eq(shifts.id, shiftId), eq(shifts.userId, userId)));
   revalidatePath("/schedule");
   revalidatePath("/home");
+  await removeGoogleEvent(userId, existing?.googleEventId ?? null);
   return { ok: true as const };
 }
 
@@ -154,6 +170,13 @@ export async function replaceMonthShiftsAction(
   const from = format(startOfMonth(monthStart), "yyyy-MM-dd");
   const to = format(endOfMonth(monthStart), "yyyy-MM-dd");
 
+  const existing = await db
+    .select({ googleEventId: shifts.googleEventId })
+    .from(shifts)
+    .where(
+      and(eq(shifts.userId, userId), gte(shifts.date, from), lte(shifts.date, to)),
+    );
+
   // Full replace for this month so a re-upload overwrites prior entries
   await db
     .delete(shifts)
@@ -165,24 +188,33 @@ export async function replaceMonthShiftsAction(
       ),
     );
 
+  let inserted: { id: string }[] = [];
   if (rows.length > 0) {
-    await db.insert(shifts).values(
-      rows.map((row) => ({
-        userId,
-        date: row.date,
-        shiftTypeId: row.shift_type_id,
-        startTime: row.start_time,
-        endTime: row.end_time,
-        note: row.note,
-        assignment: row.assignment?.trim() || null,
-        updatedAt: new Date(),
-      })),
-    );
+    inserted = await db
+      .insert(shifts)
+      .values(
+        rows.map((row) => ({
+          userId,
+          date: row.date,
+          shiftTypeId: row.shift_type_id,
+          startTime: row.start_time,
+          endTime: row.end_time,
+          note: row.note,
+          assignment: row.assignment?.trim() || null,
+          updatedAt: new Date(),
+        })),
+      )
+      .returning({ id: shifts.id });
   }
 
   revalidatePath("/schedule");
   revalidatePath("/home");
   revalidatePath("/compare");
+  await syncReplacedMonth(
+    userId,
+    existing.flatMap((row) => (row.googleEventId ? [row.googleEventId] : [])),
+    inserted.map((row) => row.id),
+  );
   return { ok: true as const, replacedFrom: from, replacedTo: to, count: rows.length };
 }
 
@@ -356,9 +388,29 @@ export async function updateProfileAction(input: {
       updatedAt: new Date(),
     })
     .where(eq(users.id, userId));
+  await resyncAllShifts(userId);
   revalidatePath("/profile");
   revalidatePath("/home");
   revalidatePath("/schedule");
+  return { ok: true as const };
+}
+
+export async function setTimezoneAction(timezone: string) {
+  const userId = await requireUserId();
+  if (!isValidTimeZone(timezone)) return { error: "Unknown timezone" };
+  await db
+    .update(users)
+    .set({ timezone, updatedAt: new Date() })
+    .where(eq(users.id, userId));
+  await resyncAllShifts(userId);
+  revalidatePath("/profile");
+  return { ok: true as const };
+}
+
+export async function disconnectGoogleAction() {
+  const userId = await requireUserId();
+  await disconnectGoogle(userId);
+  revalidatePath("/profile");
   return { ok: true as const };
 }
 

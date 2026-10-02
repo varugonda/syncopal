@@ -13,6 +13,11 @@ export type Profile = {
   default_shift_type_id: string | null;
   week_starts_on: "sunday" | "monday";
   email?: string;
+  timezone: string | null;
+  /** True only on the signed-in user's own profile. Always false for friends. */
+  google_connected: boolean;
+  google_account_email: string | null;
+  google_sync_error: string | null;
 };
 
 export type ShiftType = {

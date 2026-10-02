@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, ChevronDown, LogOut, Pencil, Smartphone } from "lucide-react";
+import { Bell, Calendar, ChevronDown, LogOut, Pencil, Smartphone } from "lucide-react";
 import {
+  disconnectGoogleAction,
   saveColorPrefAction,
   savePushSubscriptionAction,
   saveTimePrefAction,
   setFriendShareAction,
+  setTimezoneAction,
   signOutAction,
   updateProfileAction,
 } from "@/lib/actions";
@@ -16,6 +18,28 @@ import type { Profile, ScheduleShare, ShiftType } from "@/lib/types";
 
 type FriendOpt = { id: string; display_name: string };
 type TimePref = { default_start: string | null; default_end: string | null };
+
+const COMMON_TIMEZONES = [
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Phoenix",
+  "America/Los_Angeles",
+  "America/Anchorage",
+  "Pacific/Honolulu",
+  "America/Puerto_Rico",
+  "UTC",
+];
+
+function timezoneChoices(selected: string) {
+  const detected =
+    typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "";
+  const list = [...COMMON_TIMEZONES];
+  for (const extra of [detected, selected]) {
+    if (extra && !list.includes(extra)) list.unshift(extra);
+  }
+  return list;
+}
 
 function isProfileFilled(p: Profile) {
   return Boolean(p.display_name.trim());
@@ -31,12 +55,16 @@ export function ProfileClient({
   friends,
   shares: initialShares,
   colorPrefs: initialColors,
+  googleNotice = null,
+  googleNoticeOk = false,
 }: {
   profile: Profile;
   shiftTypes: ShiftType[];
   friends: FriendOpt[];
   shares: ScheduleShare[];
   colorPrefs: Record<string, string>;
+  googleNotice?: string | null;
+  googleNoticeOk?: boolean;
 }) {
   const router = useRouter();
   const [profile, setProfile] = useState(initial);
@@ -63,11 +91,23 @@ export function ProfileClient({
     prompt: () => Promise<void>;
   } | null>(null);
   const [pushStatus, setPushStatus] = useState<string | null>(null);
+  const [timezone, setTimezone] = useState(initial.timezone ?? "");
+  const [connecting, setConnecting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [savingTimezone, setSavingTimezone] = useState(false);
+  const [calendarStatus, setCalendarStatus] = useState<string | null>(null);
 
   useEffect(() => {
     setProfile(initial);
     if (!isProfileFilled(initial)) setEditingProfile(true);
+    if (initial.timezone) setTimezone(initial.timezone);
   }, [initial]);
+
+  useEffect(() => {
+    if (timezone) return;
+    const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (detected) setTimezone(detected);
+  }, [timezone]);
 
   useEffect(() => {
     setShares(initialShares);
@@ -213,7 +253,7 @@ export function ProfileClient({
           Profile
         </h1>
         <p style={{ margin: "0.35rem 0 0", color: "var(--ink-muted)" }}>
-          Privacy, defaults, install & notifications.
+          Privacy, defaults, calendar, install, and notifications.
         </p>
       </header>
 
@@ -562,6 +602,110 @@ export function ProfileClient({
         >
           {deferredPrompt ? "Install Syncopal" : "Use browser Share → Add to Home Screen"}
         </button>
+      </div>
+
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.65rem" }}>
+        <h2 style={{ margin: 0, fontSize: "1rem", display: "flex", gap: 8, alignItems: "center" }}>
+          <Calendar size={18} /> Google Calendar
+        </h2>
+        <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: "0.9rem" }}>
+          Working shifts show up on a Syncopal calendar in your Google account. Days off stay off it.
+        </p>
+        <div className="field">
+          <label htmlFor="timezone">Timezone</label>
+          <select
+            id="timezone"
+            value={timezone}
+            disabled={savingTimezone || connecting}
+            onChange={(e) => {
+              const next = e.target.value;
+              setTimezone(next);
+              if (!profile.google_connected) return;
+              setSavingTimezone(true);
+              setCalendarStatus(null);
+              void setTimezoneAction(next).then((result) => {
+                setSavingTimezone(false);
+                if (result && "error" in result && result.error) {
+                  setCalendarStatus(result.error);
+                  return;
+                }
+                setCalendarStatus("Timezone saved. Google Calendar is updating.");
+                router.refresh();
+              });
+            }}
+          >
+            {timezoneChoices(timezone).map((zone) => (
+              <option key={zone} value={zone}>
+                {zone.replace(/_/g, " ")}
+              </option>
+            ))}
+          </select>
+        </div>
+        {profile.google_connected ? (
+          <>
+            <p style={{ margin: 0 }}>
+              Connected{profile.google_account_email ? ` as ${profile.google_account_email}` : ""}.
+            </p>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={disconnecting}
+              onClick={() => {
+                setDisconnecting(true);
+                void disconnectGoogleAction().then(() => {
+                  setDisconnecting(false);
+                  router.refresh();
+                });
+              }}
+            >
+              {disconnecting ? "Disconnecting…" : "Disconnect"}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={connecting || !timezone}
+            onClick={() => {
+              setConnecting(true);
+              setCalendarStatus(null);
+              void setTimezoneAction(timezone).then((result) => {
+                if (result && "error" in result && result.error) {
+                  setConnecting(false);
+                  setCalendarStatus(result.error);
+                  return;
+                }
+                window.location.href = "/api/google/connect";
+              });
+            }}
+          >
+            {connecting ? "Connecting…" : "Connect Google Calendar"}
+          </button>
+        )}
+        {savingTimezone && (
+          <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: "0.9rem" }}>
+            Updating Google Calendar…
+          </p>
+        )}
+        {profile.google_sync_error && (
+          <p style={{ margin: 0, color: "var(--danger)", fontSize: "0.9rem" }}>
+            {profile.google_sync_error}
+          </p>
+        )}
+        {calendarStatus && (
+          <p style={{ margin: 0, color: "var(--teal)", fontSize: "0.9rem" }}>{calendarStatus}</p>
+        )}
+        {googleNotice && (
+          <p
+            style={{
+              margin: 0,
+              color: googleNoticeOk ? "var(--teal)" : "var(--danger)",
+              fontSize: "0.9rem",
+            }}
+          >
+            {googleNotice}
+          </p>
+        )}
       </div>
 
       <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.65rem" }}>

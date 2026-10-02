@@ -29,6 +29,13 @@ export const users = pgTable("users", {
   defaultShiftTypeId: uuid("default_shift_type_id"),
   /** 0 = Sunday, 1 = Monday */
   weekStartsOn: text("week_starts_on").notNull().default("sunday"),
+  /** IANA zone, for example America/Los_Angeles. Set before Google Calendar sync. */
+  timezone: text("timezone"),
+  /** AES-GCM ciphertext. Never send this to the client. */
+  googleRefreshToken: text("google_refresh_token"),
+  googleCalendarId: text("google_calendar_id"),
+  googleAccountEmail: text("google_account_email"),
+  googleSyncError: text("google_sync_error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -68,6 +75,8 @@ export const shifts = pgTable(
     note: text("note"),
     /** Optional role: charge, preceptor, management, overtime, project_time, other */
     assignment: text("assignment"),
+    /** Event on the Syncopal calendar this user connected. */
+    googleEventId: text("google_event_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

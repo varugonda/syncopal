@@ -54,10 +54,11 @@ Open [http://localhost:3000](http://localhost:3000).
 - Privacy: full details vs busy/free vs hidden (per friend)
 - PWA install + offline shift cache / sync queue
 - Web Push for friend requests
+- Google Calendar: connect from Profile and working shifts appear on a Syncopal calendar
 
 ## Deploy
 
 - App: Vercel
 - Database: Neon or Railway Postgres
 
-Set `DATABASE_URL`, `AUTH_SECRET`, and `AUTH_URL` (your production URL) in the host environment.
+Set `DATABASE_URL`, `AUTH_SECRET`, and `AUTH_URL` (your production URL) in the host environment. For Google Calendar, also set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (see `.env.local.example`).
