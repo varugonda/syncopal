@@ -21,10 +21,6 @@ const REVOKED_MESSAGE =
 const UNAVAILABLE_MESSAGE =
   "Couldn't update Google Calendar. Your shifts are still saved in Syncopal.";
 
-const STATE_COOKIE = "google_oauth_state";
-
-export { STATE_COOKIE };
-
 type GoogleEventBody = {
   summary: string;
   description?: string;

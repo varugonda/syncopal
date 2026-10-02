@@ -1,35 +1,23 @@
-import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { exchangeGoogleCode, finishGoogleConnect, STATE_COOKIE } from "@/lib/google-calendar";
-
-function safeEqual(a: string, b: string) {
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  if (left.length !== right.length) return false;
-  return timingSafeEqual(left, right);
-}
+import { exchangeGoogleCode, finishGoogleConnect } from "@/lib/google-calendar";
+import { verifyGoogleState } from "@/lib/google-oauth-state";
 
 function finish(origin: string, google: string) {
   const url = new URL("/profile", origin);
   url.searchParams.set("google", google);
-  const response = NextResponse.redirect(url);
-  response.cookies.set(STATE_COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });
-  return response;
+  return NextResponse.redirect(url);
 }
 
 export async function GET(request: NextRequest) {
   const origin = request.nextUrl.origin;
   const session = await auth();
   if (!session?.user?.id) {
-    const response = NextResponse.redirect(new URL("/login", origin));
-    response.cookies.set(STATE_COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });
-    return response;
+    return NextResponse.redirect(new URL("/login", origin));
   }
 
   const state = request.nextUrl.searchParams.get("state") ?? "";
-  const cookie = request.cookies.get(STATE_COOKIE)?.value ?? "";
-  if (!cookie || !state || !safeEqual(cookie, state)) {
+  if (!verifyGoogleState(state, session.user.id)) {
     return finish(origin, "state");
   }
 

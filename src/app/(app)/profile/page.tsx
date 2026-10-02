@@ -23,7 +23,7 @@ function googleNotice(code: string | undefined) {
     case "config":
       return "Google Calendar is not set up on this server yet.";
     case "state":
-      return "The connection didn't stay signed in across Google. Try again from this same site address.";
+      return "That Google sign-in didn't match this account. Try connecting again.";
     case "invalid_client":
       return "Google rejected the client secret on the server. Check GOOGLE_CLIENT_SECRET and redeploy.";
     case "redirect_uri_mismatch":
