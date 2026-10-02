@@ -95,8 +95,10 @@ export async function upsertShiftAction(input: {
   start_time: string | null;
   end_time: string | null;
   note: string | null;
+  assignment?: string | null;
 }) {
   const userId = await requireUserId();
+  const assignment = input.assignment?.trim() || null;
   await db
     .insert(shifts)
     .values({
@@ -106,6 +108,7 @@ export async function upsertShiftAction(input: {
       startTime: input.start_time,
       endTime: input.end_time,
       note: input.note,
+      assignment,
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
@@ -115,6 +118,7 @@ export async function upsertShiftAction(input: {
         startTime: input.start_time,
         endTime: input.end_time,
         note: input.note,
+        assignment,
         updatedAt: new Date(),
       },
     });
@@ -142,6 +146,7 @@ export async function replaceMonthShiftsAction(
     start_time: string | null;
     end_time: string | null;
     note: string | null;
+    assignment?: string | null;
   }[],
 ) {
   const userId = await requireUserId();
@@ -169,6 +174,7 @@ export async function replaceMonthShiftsAction(
         startTime: row.start_time,
         endTime: row.end_time,
         note: row.note,
+        assignment: row.assignment?.trim() || null,
         updatedAt: new Date(),
       })),
     );

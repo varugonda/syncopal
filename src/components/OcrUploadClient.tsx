@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { format, getDaysInMonth } from "date-fns";
 import { SCHEDULE_COLOR_LEGEND } from "@/lib/ocr/color-map";
+import { SHIFT_ASSIGNMENTS } from "@/lib/shift-assignment";
 import { replaceMonthShiftsAction, setWeekStartsOnAction } from "@/lib/actions";
 import { weekStartsOnFromPref } from "@/lib/calendar";
 import type { ParsedOcrDay, ShiftType } from "@/lib/types";
@@ -34,6 +35,7 @@ function ensureFullMonth(
       startTime: null,
       endTime: null,
       confidence: 0.2,
+      assignment: null,
     });
   }
   return out;
@@ -173,6 +175,7 @@ export function OcrUploadClient({
             start_time: type.is_off ? null : d.startTime ?? type.default_start,
             end_time: type.is_off ? null : d.endTime ?? type.default_end,
             note: d.rawText.startsWith("color:") ? `OCR: ${d.rawText}` : null,
+            assignment: d.assignment,
           };
         })
         .filter((row): row is NonNullable<typeof row> => row !== null);
@@ -340,7 +343,7 @@ export function OcrUploadClient({
                   key={d.date}
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "2.2rem 1fr",
+                    gridTemplateColumns: "2.2rem 1fr 1fr",
                     gap: "0.5rem",
                     alignItems: "center",
                     padding: "0.55rem",
@@ -355,7 +358,13 @@ export function OcrUploadClient({
                     value={missingType ? "" : key}
                     onChange={(e) => {
                       const next = [...days];
-                      next[idx] = { ...d, shiftKey: e.target.value };
+                      const shiftKey = e.target.value;
+                      const offish = !shiftKey || shiftKey === "off";
+                      next[idx] = {
+                        ...d,
+                        shiftKey,
+                        assignment: offish ? null : d.assignment,
+                      };
                       setDays(next);
                     }}
                   >
@@ -370,8 +379,28 @@ export function OcrUploadClient({
                       </option>
                     ))}
                   </select>
+                  <select
+                    value={d.assignment ?? ""}
+                    disabled={isEmpty}
+                    aria-label={`Assignment for day ${d.day}`}
+                    onChange={(e) => {
+                      const next = [...days];
+                      next[idx] = {
+                        ...d,
+                        assignment: e.target.value || null,
+                      };
+                      setDays(next);
+                    }}
+                  >
+                    <option value="">Type</option>
+                    {SHIFT_ASSIGNMENTS.map((a) => (
+                      <option key={a.key} value={a.key}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
                   {showOcrDebug && (
-                    <span style={{ gridColumn: "2", fontSize: "0.75rem", color: "var(--ink-muted)" }}>
+                    <span style={{ gridColumn: "2 / -1", fontSize: "0.75rem", color: "var(--ink-muted)" }}>
                       {d.rawText} · {Math.round(d.confidence * 100)}%
                     </span>
                   )}

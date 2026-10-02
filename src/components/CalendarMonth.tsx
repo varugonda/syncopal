@@ -12,6 +12,7 @@ import {
   type WeekStartsOn,
 } from "@/lib/calendar";
 import type { ComparePerson, Shift } from "@/lib/types";
+import { assignmentAbbr, assignmentLabel } from "@/lib/shift-assignment";
 
 type Props = {
   month: Date;
@@ -140,14 +141,33 @@ export function CalendarMonth({
                   </div>
                 ) : shift && !shift.shift_type?.is_off ? (
                   <span
+                    title={assignmentLabel(shift.assignment) ?? undefined}
                     style={{
-                      display: "block",
-                      height: 6,
-                      borderRadius: 99,
+                      display: "flex",
+                      flex: 1,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      minHeight: "1.4rem",
+                      borderRadius: 8,
                       background: color,
-                      marginTop: "auto",
+                      marginTop: "0.15rem",
                     }}
-                  />
+                  >
+                    {assignmentAbbr(shift.assignment) ? (
+                      <span
+                        style={{
+                          fontSize: "0.55rem",
+                          fontWeight: 800,
+                          color: "#fff",
+                          letterSpacing: "0.03em",
+                          lineHeight: 1,
+                          textTransform: "uppercase",
+                        }}
+                      >
+                        {assignmentAbbr(shift.assignment)}
+                      </span>
+                    ) : null}
+                  </span>
                 ) : shift?.shift_type?.is_off ? (
                   <span
                     style={{

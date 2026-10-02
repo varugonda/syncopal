@@ -44,7 +44,6 @@ select * from (values
   (null::uuid, 'day', 'Day', false, '07:00'::time, '19:00'::time, '#2563eb', true),
   (null::uuid, 'evening', 'Evening', false, '15:00'::time, '23:00'::time, '#e9c46a', true),
   (null::uuid, 'night', 'Night', false, '19:00'::time, '07:00'::time, '#7c3aed', true),
-  (null::uuid, 'mid', 'Mid', false, '11:00'::time, '23:00'::time, '#0ea5e9', true),
   (null::uuid, 'off', 'Off', true, null::time, null::time, '#94a3b8', true),
   (null::uuid, 'on_call', 'On-call', false, '07:00'::time, '07:00'::time, '#e76f51', true),
   (null::uuid, 'vacation', 'Vacation', true, null::time, null::time, '#16a34a', true),
@@ -68,6 +67,7 @@ create table if not exists shifts (
   start_time time,
   end_time time,
   note text,
+  assignment text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (user_id, date)

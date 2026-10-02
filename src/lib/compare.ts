@@ -13,6 +13,7 @@ export function applyGranularity(
     start_time: null,
     end_time: null,
     note: null,
+    assignment: null,
     shift_type: s.shift_type
       ? {
           ...s.shift_type,

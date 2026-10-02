@@ -35,6 +35,7 @@ export type Shift = {
   start_time: string | null;
   end_time: string | null;
   note: string | null;
+  assignment: string | null;
   shift_type?: ShiftType;
 };
 
@@ -89,4 +90,6 @@ export type ParsedOcrDay = {
   startTime: string | null;
   endTime: string | null;
   confidence: number;
+  /** Optional role overlay: charge, preceptor, etc. */
+  assignment: string | null;
 };

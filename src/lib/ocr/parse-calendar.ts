@@ -311,6 +311,7 @@ function daysFromFamilyMap(
         startTime: null,
         endTime: null,
         confidence: 0.2,
+        assignment: null,
       });
       continue;
     }
@@ -324,6 +325,7 @@ function daysFromFamilyMap(
         startTime: null,
         endTime: null,
         confidence: 0.9,
+        assignment: null,
       });
       continue;
     }
@@ -338,6 +340,7 @@ function daysFromFamilyMap(
         startTime: null,
         endTime: null,
         confidence: 0.55,
+        assignment: null,
       });
       continue;
     }
@@ -352,6 +355,7 @@ function daysFromFamilyMap(
         startTime: null,
         endTime: null,
         confidence: 0.4,
+        assignment: null,
       });
       continue;
     }
@@ -365,6 +369,7 @@ function daysFromFamilyMap(
       startTime: hours.start,
       endTime: hours.end,
       confidence: 0.92,
+      assignment: null,
     });
   }
 

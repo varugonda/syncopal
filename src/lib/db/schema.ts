@@ -66,6 +66,8 @@ export const shifts = pgTable(
     startTime: time("start_time"),
     endTime: time("end_time"),
     note: text("note"),
+    /** Optional role: charge, preceptor, management, overtime, project_time, other */
+    assignment: text("assignment"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

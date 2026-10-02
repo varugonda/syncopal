@@ -67,6 +67,7 @@ function mapJoinedShift(shift: typeof shifts.$inferSelect, type: typeof shiftTyp
     start_time: shift.startTime,
     end_time: shift.endTime,
     note: shift.note,
+    assignment: shift.assignment ?? null,
     shift_type: mapShiftType(type),
   };
 }

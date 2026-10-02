@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { TimeInput } from "@/components/TimeInput";
+import { SHIFT_ASSIGNMENTS } from "@/lib/shift-assignment";
 import type { Shift, ShiftType } from "@/lib/types";
 
 type Props = {
@@ -18,6 +19,7 @@ type Props = {
     start_time: string | null;
     end_time: string | null;
     note: string | null;
+    assignment: string | null;
   }) => Promise<void>;
   onDelete?: () => Promise<void>;
 };
@@ -36,6 +38,7 @@ export function DaySheet({
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [note, setNote] = useState("");
+  const [assignment, setAssignment] = useState("");
   const [saving, setSaving] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -56,6 +59,7 @@ export function DaySheet({
     setStart(shift?.start_time?.slice(0, 5) ?? t?.default_start?.slice(0, 5) ?? "");
     setEnd(shift?.end_time?.slice(0, 5) ?? t?.default_end?.slice(0, 5) ?? "");
     setNote(shift?.note ?? "");
+    setAssignment(shift?.assignment ?? "");
   }, [open, shift, shiftTypes, defaultShiftTypeId]);
 
   useEffect(() => {
@@ -117,6 +121,7 @@ export function DaySheet({
                 if (t?.is_off) {
                   setStart("");
                   setEnd("");
+                  setAssignment("");
                 }
               }}
             >
@@ -127,6 +132,24 @@ export function DaySheet({
               ))}
             </select>
           </div>
+
+          {!selectedType?.is_off && (
+            <div className="field">
+              <label htmlFor="assignment">Type</label>
+              <select
+                id="assignment"
+                value={assignment}
+                onChange={(e) => setAssignment(e.target.value)}
+              >
+                <option value="">None</option>
+                {SHIFT_ASSIGNMENTS.map((a) => (
+                  <option key={a.key} value={a.key}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {!selectedType?.is_off && (
             <div className="time-pair">
@@ -174,6 +197,7 @@ export function DaySheet({
                   start_time: selectedType?.is_off ? null : start || null,
                   end_time: selectedType?.is_off ? null : end || null,
                   note: note || null,
+                  assignment: selectedType?.is_off ? null : assignment || null,
                 });
                 onClose();
               } finally {
