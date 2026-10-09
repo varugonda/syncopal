@@ -14,7 +14,7 @@ const globalForDb = globalThis as unknown as {
 
 const client =
   globalForDb.postgres ??
-  postgres(connectionString || "postgres://localhost:5432/syncopal", {
+  postgres(connectionString || "postgres://localhost:5432/syncopals", {
     prepare: false,
     // One connection per process; Neon pooler handles multiplexing.
     max: 1,

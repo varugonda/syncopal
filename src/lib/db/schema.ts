@@ -77,7 +77,7 @@ export const shifts = pgTable(
     note: text("note"),
     /** Optional role: charge, preceptor, management, overtime, project_time, other */
     assignment: text("assignment"),
-    /** Event on the Syncopal calendar this user connected. */
+    /** Event on the Syncopals calendar this user connected. */
     googleEventId: text("google_event_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

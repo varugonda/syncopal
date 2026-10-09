@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-export const alt = "Syncopal — compare schedules with multiple friends";
+export const alt = "Syncopals — compare schedules with multiple friends";
 export const size = {
   width: 1200,
   height: 630,
@@ -54,7 +54,7 @@ export default async function Image() {
                 color: "#f3f7f6",
               }}
             >
-              Syncopal
+              Syncopals
             </div>
             <div
               style={{

@@ -30,11 +30,11 @@ function siteUrl() {
 export const metadata: Metadata = {
   metadataBase: siteUrl(),
   title: {
-    default: "Syncopal",
-    template: "%s · Syncopal",
+    default: "Syncopals",
+    template: "%s · Syncopals",
   },
   description: siteDescription,
-  applicationName: "Syncopal",
+  applicationName: "Syncopals",
   keywords: [
     "nurse schedule",
     "shift sharing",
@@ -42,13 +42,13 @@ export const metadata: Metadata = {
     "compare schedules",
     "nursing friends",
   ],
-  authors: [{ name: "Syncopal" }],
-  creator: "Syncopal",
+  authors: [{ name: "Syncopals" }],
+  creator: "Syncopals",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Syncopal",
+    title: "Syncopals",
   },
   icons: {
     icon: [
@@ -60,13 +60,13 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_US",
-    siteName: "Syncopal",
-    title: "Syncopal",
+    siteName: "Syncopals",
+    title: "Syncopals",
     description: siteDescription,
   },
   twitter: {
     card: "summary_large_image",
-    title: "Syncopal",
+    title: "Syncopals",
     description: siteDescription,
   },
 };

@@ -38,7 +38,7 @@ self.addEventListener("push", (event: PushEvent) => {
   const data = event.data?.json() as
     | { title?: string; body?: string; url?: string }
     | undefined;
-  const title = data?.title ?? "Syncopal";
+  const title = data?.title ?? "Syncopals";
   const options: NotificationOptions = {
     body: data?.body ?? "You have an update",
     icon: "/icons/icon-192.png",
