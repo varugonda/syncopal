@@ -29,6 +29,8 @@ export const users = pgTable("users", {
   defaultShiftTypeId: uuid("default_shift_type_id"),
   /** 0 = Sunday, 1 = Monday */
   weekStartsOn: text("week_starts_on").notNull().default("sunday"),
+  /** Stronger colors and borders for low vision. */
+  highContrast: boolean("high_contrast").notNull().default(false),
   /** IANA zone, for example America/Los_Angeles. Set before Google Calendar sync. */
   timezone: text("timezone"),
   /** AES-GCM ciphertext. Never send this to the client. */

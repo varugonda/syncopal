@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Figtree } from "next/font/google";
+import { auth } from "@/lib/auth";
+import { getProfile } from "@/lib/data";
 import "./globals.css";
 
 const display = Fraunces({
@@ -77,13 +79,20 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const session = await auth();
+  const profile = session?.user?.id ? await getProfile(session.user.id) : null;
+
   return (
-    <html lang="en" className={`${display.variable} ${body.variable} h-full`}>
+    <html
+      lang="en"
+      data-contrast={profile?.high_contrast ? "high" : undefined}
+      className={`${display.variable} ${body.variable} h-full`}
+    >
       <body className="min-h-full antialiased">{children}</body>
     </html>
   );

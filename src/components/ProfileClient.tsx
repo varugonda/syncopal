@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Calendar, Check, ChevronDown, LogOut, Pencil, Smartphone } from "lucide-react";
+import { Accessibility, Bell, Calendar, Check, ChevronDown, LogOut, Pencil, Smartphone } from "lucide-react";
 import {
   disconnectGoogleAction,
   saveColorPrefAction,
   savePushSubscriptionAction,
   saveTimePrefAction,
   setFriendShareAction,
+  setHighContrastAction,
   setTimezoneAction,
   signOutAction,
   updateProfileAction,
@@ -85,6 +86,9 @@ export function ProfileClient({
   const [colorsOpen, setColorsOpen] = useState(false);
   const [timesOpen, setTimesOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [a11yOpen, setA11yOpen] = useState(false);
+  const [highContrast, setHighContrast] = useState(initial.high_contrast);
+  const [savingContrast, setSavingContrast] = useState(false);
   const [editingProfile, setEditingProfile] = useState(() => !isProfileFilled(initial));
   const [message, setMessage] = useState<string | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<{
@@ -101,6 +105,8 @@ export function ProfileClient({
   useEffect(() => {
     setProfile(initial);
     if (initial.push_subscription) setPushEnabled(true);
+    setHighContrast(initial.high_contrast);
+    document.documentElement.dataset.contrast = initial.high_contrast ? "high" : "";
     if (!isProfileFilled(initial)) setEditingProfile(true);
     if (initial.timezone) setTimezone(initial.timezone);
   }, [initial]);
@@ -220,6 +226,24 @@ export function ProfileClient({
     }));
   }
 
+  async function toggleHighContrast() {
+    const next = !highContrast;
+    setHighContrast(next);
+    document.documentElement.dataset.contrast = next ? "high" : "";
+    setSavingContrast(true);
+    setMessage(null);
+    try {
+      await setHighContrastAction(next);
+      router.refresh();
+    } catch (err) {
+      setHighContrast(!next);
+      document.documentElement.dataset.contrast = !next ? "high" : "";
+      setMessage(err instanceof Error ? err.message : "Could not save high contrast");
+    } finally {
+      setSavingContrast(false);
+    }
+  }
+
   async function enablePush() {
     try {
       if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
@@ -259,7 +283,7 @@ export function ProfileClient({
           Profile
         </h1>
         <p style={{ margin: "0.35rem 0 0", color: "var(--ink-muted)" }}>
-          Privacy, defaults, calendar, install, and notifications.
+          Privacy, accessibility, defaults, calendar, and notifications.
         </p>
       </header>
 
@@ -745,6 +769,97 @@ export function ProfileClient({
         )}
         {pushStatus && (
           <p style={{ margin: 0, color: "var(--danger)", fontSize: "0.9rem" }}>{pushStatus}</p>
+        )}
+      </div>
+
+      <div className="panel" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
+        <button
+          type="button"
+          onClick={() => setA11yOpen((open) => !open)}
+          aria-expanded={a11yOpen}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+            width: "100%",
+            margin: 0,
+            padding: 0,
+            border: "none",
+            background: "transparent",
+            color: "inherit",
+            cursor: "pointer",
+            textAlign: "left",
+          }}
+        >
+          <div>
+            <h2 style={{ margin: 0, fontSize: "1rem", display: "flex", gap: 8, alignItems: "center" }}>
+              <Accessibility size={18} aria-hidden /> Accessibility
+            </h2>
+            <p style={{ margin: "0.35rem 0 0", color: "var(--ink-muted)", fontSize: "0.9rem" }}>
+              Display options for easier reading.
+            </p>
+          </div>
+          <ChevronDown
+            size={20}
+            style={{
+              flexShrink: 0,
+              color: "var(--ink-muted)",
+              transform: a11yOpen ? "rotate(180deg)" : "none",
+              transition: "transform 0.15s ease",
+            }}
+          />
+        </button>
+        {a11yOpen && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "0.75rem",
+            }}
+          >
+            <span style={{ display: "grid", gap: "0.15rem" }}>
+              <strong id="high-contrast-label" style={{ fontSize: "0.95rem" }}>
+                High contrast
+              </strong>
+              <span id="high-contrast-help" style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
+                Black background, white text, and stronger borders.
+              </span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={highContrast}
+              aria-labelledby="high-contrast-label"
+              aria-describedby="high-contrast-help"
+              disabled={savingContrast}
+              onClick={() => void toggleHighContrast()}
+              style={{
+                width: 42,
+                height: 26,
+                borderRadius: 999,
+                padding: 3,
+                border: "2px solid var(--line)",
+                background: highContrast ? "var(--accent)" : "rgba(243,247,246,0.18)",
+                flexShrink: 0,
+                cursor: savingContrast ? "wait" : "pointer",
+              }}
+            >
+              <span
+                aria-hidden
+                style={{
+                  display: "block",
+                  width: 16,
+                  height: 16,
+                  borderRadius: 999,
+                  background: highContrast ? "#000" : "#fff",
+                  transform: highContrast ? "translateX(16px)" : "translateX(0)",
+                  transition: "transform 0.15s ease",
+                }}
+              />
+            </button>
+          </div>
         )}
       </div>
 

@@ -12,6 +12,7 @@ export type Profile = {
   default_share_granularity: Exclude<ShareGranularity, "hidden">;
   default_shift_type_id: string | null;
   week_starts_on: "sunday" | "monday";
+  high_contrast: boolean;
   email?: string;
   timezone: string | null;
   /** True only on the signed-in user's own profile. Always false for friends. */

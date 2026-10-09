@@ -414,6 +414,16 @@ export async function disconnectGoogleAction() {
   return { ok: true as const };
 }
 
+export async function setHighContrastAction(enabled: boolean) {
+  const userId = await requireUserId();
+  await db
+    .update(users)
+    .set({ highContrast: enabled, updatedAt: new Date() })
+    .where(eq(users.id, userId));
+  revalidatePath("/", "layout");
+  return { ok: true as const };
+}
+
 export async function setWeekStartsOnAction(weekStartsOn: "sunday" | "monday") {
   const userId = await requireUserId();
   await db
