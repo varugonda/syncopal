@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Calendar, ChevronDown, LogOut, Pencil, Smartphone } from "lucide-react";
+import { Bell, Calendar, Check, ChevronDown, LogOut, Pencil, Smartphone } from "lucide-react";
 import {
   disconnectGoogleAction,
   saveColorPrefAction,
@@ -90,6 +90,7 @@ export function ProfileClient({
   const [deferredPrompt, setDeferredPrompt] = useState<{
     prompt: () => Promise<void>;
   } | null>(null);
+  const [pushEnabled, setPushEnabled] = useState(() => Boolean(initial.push_subscription));
   const [pushStatus, setPushStatus] = useState<string | null>(null);
   const [timezone, setTimezone] = useState(initial.timezone ?? "");
   const [connecting, setConnecting] = useState(false);
@@ -99,6 +100,7 @@ export function ProfileClient({
 
   useEffect(() => {
     setProfile(initial);
+    if (initial.push_subscription) setPushEnabled(true);
     if (!isProfileFilled(initial)) setEditingProfile(true);
     if (initial.timezone) setTimezone(initial.timezone);
   }, [initial]);
@@ -239,8 +241,12 @@ export function ProfileClient({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(vapid),
       });
-      await savePushSubscriptionAction(sub.toJSON());
-      setPushStatus("Push enabled");
+      const saved = sub.toJSON();
+      await savePushSubscriptionAction(saved);
+      setProfile((current) => ({ ...current, push_subscription: saved }));
+      setPushEnabled(true);
+      setPushStatus(null);
+      router.refresh();
     } catch (err) {
       setPushStatus(err instanceof Error ? err.message : "Push failed");
     }
@@ -712,10 +718,34 @@ export function ProfileClient({
         <h2 style={{ margin: 0, fontSize: "1rem", display: "flex", gap: 8, alignItems: "center" }}>
           <Bell size={18} /> Notifications
         </h2>
-        <button type="button" className="btn btn-secondary" onClick={enablePush}>
-          Enable push notifications
-        </button>
-        {pushStatus && <p style={{ margin: 0, color: "var(--teal)" }}>{pushStatus}</p>}
+        {pushEnabled ? (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.75rem",
+              padding: "0.85rem 0.9rem",
+              borderRadius: 12,
+              border: "1px solid var(--teal)",
+              background: "rgba(46,196,182,0.14)",
+            }}
+          >
+            <Check size={18} color="var(--teal)" aria-hidden />
+            <span style={{ display: "grid", gap: "0.15rem" }}>
+              <strong style={{ fontSize: "0.95rem" }}>Notifications are on</strong>
+              <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
+                Friend requests will reach this account.
+              </span>
+            </span>
+          </div>
+        ) : (
+          <button type="button" className="btn btn-secondary" onClick={enablePush}>
+            Enable push notifications
+          </button>
+        )}
+        {pushStatus && (
+          <p style={{ margin: 0, color: "var(--danger)", fontSize: "0.9rem" }}>{pushStatus}</p>
+        )}
       </div>
 
       <button

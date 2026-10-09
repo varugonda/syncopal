@@ -5,7 +5,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="app-shell">
       <PullToRefresh>
-        <main className="app-main">{children}</main>
+        <main className="app-main app-main-nav">{children}</main>
       </PullToRefresh>
       <BottomNav />
     </div>

@@ -17,8 +17,10 @@
   --radius: 18px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  /* Inner nav height (pads + icons/labels), excluding bottom safe inset */
-  --bottom-nav-content: 3.75rem;
+  /* Full bottom bar when the home-indicator inset is 0 */
+  --bottom-nav-content: 4.5rem;
+  /* Extra space so page content clears the bar instead of sitting on it */
+  --page-bottom-buffer: 2rem;
   --vv-bottom: 0px;
 }
 
@@ -120,6 +122,12 @@ textarea {
   flex: 1;
   padding: calc(1rem + var(--safe-top)) 1rem
     calc(var(--bottom-nav-content) + max(0.5rem, var(--safe-bottom)));
+}
+
+.app-main-nav {
+  padding-bottom: calc(
+    var(--bottom-nav-content) + var(--page-bottom-buffer) + var(--safe-bottom)
+  );
 }
 
 .brand-mark {

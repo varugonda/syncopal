@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { CalendarMonth } from "@/components/CalendarMonth";
 import { PERSON_COLORS } from "@/lib/shift-dictionary";
@@ -13,6 +13,8 @@ import { endOfMonth, format, startOfMonth } from "date-fns";
 import { X } from "lucide-react";
 
 type FriendOption = { id: string; display_name: string };
+
+const DOUBLE_TAP_MS = 350;
 
 export function CompareClient({
   userId,
@@ -28,6 +30,13 @@ export function CompareClient({
   groupMemberIds: string[];
 }) {
   const weekStartsOn: WeekStartsOn = weekStartsOnFromPref(myProfile.week_starts_on);
+  const friendsByName = useMemo(
+    () =>
+      [...friends].sort((a, b) =>
+        a.display_name.localeCompare(b.display_name, undefined, { sensitivity: "base" }),
+      ),
+    [friends],
+  );
   const [month, setMonth] = useState(new Date());
   const [selectedIds, setSelectedIds] = useState<string[]>(() => {
     const set = new Set([...initialSelectedIds, ...groupMemberIds, userId]);
@@ -40,6 +49,7 @@ export function CompareClient({
   const [loading, setLoading] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [mounted, setMounted] = useState(false);
+  const lastYouTapAt = useRef(0);
 
   useEffect(() => {
     setMounted(true);
@@ -121,6 +131,18 @@ export function CompareClient({
     );
   }
 
+  function onYouTap() {
+    const now = Date.now();
+    if (now - lastYouTapAt.current <= DOUBLE_TAP_MS) {
+      lastYouTapAt.current = 0;
+      setSelectedIds((prev) =>
+        prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
+      );
+      return;
+    }
+    lastYouTapAt.current = now;
+  }
+
   return (
     <div style={{ display: "grid", gap: "1rem" }}>
       <header>
@@ -135,10 +157,29 @@ export function CompareClient({
       <div className="panel" style={{ padding: "0.9rem", display: "grid", gap: "0.65rem" }}>
         <p style={{ margin: 0, fontWeight: 600, fontSize: "0.9rem" }}>Who to include</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-          <span className="chip" style={{ borderColor: "var(--accent)" }}>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={selectedIds.includes(userId)}
+            title={
+              selectedIds.includes(userId)
+                ? "Double-tap to leave yourself out"
+                : "Double-tap to include yourself"
+            }
+            style={{
+              cursor: "pointer",
+              touchAction: "manipulation",
+              userSelect: "none",
+              background: selectedIds.includes(userId)
+                ? "rgba(46,196,182,0.18)"
+                : undefined,
+              borderColor: selectedIds.includes(userId) ? "var(--teal)" : undefined,
+            }}
+            onClick={onYouTap}
+          >
             <span className="dot" style={{ background: colorForPerson(userId) }} /> You
-          </span>
-          {friends.map((f) => {
+          </button>
+          {friendsByName.map((f) => {
             const on = selectedIds.includes(f.id);
             return (
               <button
