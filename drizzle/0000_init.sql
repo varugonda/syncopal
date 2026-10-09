@@ -1,4 +1,4 @@
--- Syncopal — Postgres schema (Neon / Railway / any Postgres)
+-- Syncopals — Postgres schema (Neon / Railway / any Postgres)
 create extension if not exists "pgcrypto";
 
 create table if not exists users (

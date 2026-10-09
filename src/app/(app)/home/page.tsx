@@ -21,7 +21,7 @@ export default async function HomePage() {
           {profile.unit || profile.hospital || "Your floor"}
         </p>
         <h1 className="brand-mark" style={{ margin: "0.25rem 0 0", fontSize: "clamp(2.1rem, 9vw, 2.6rem)" }}>
-          Syncopal
+          Syncopals
         </h1>
         <p style={{ margin: "0.45rem 0 0", color: "var(--ink-muted)" }}>
           Hey {profile.display_name.split(" ")[0]} — here&apos;s what&apos;s coming up.

@@ -1,6 +1,6 @@
 {
-  "name": "Syncopal",
-  "short_name": "Syncopal",
+  "name": "Syncopals",
+  "short_name": "Syncopals",
   "description": "Compare schedules with multiple friends at once. Upload your roster, find free days together, and stay in sync with your unit.",
   "start_url": "/home",
   "display": "standalone",

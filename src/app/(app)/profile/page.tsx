@@ -13,13 +13,13 @@ import {
 function googleNotice(code: string | undefined) {
   switch (code) {
     case "connected":
-      return "Google Calendar connected. Working shifts are on your Syncopal calendar.";
+      return "Google Calendar connected. Working shifts are on your Syncopals calendar.";
     case "denied":
       return "Google Calendar connection was cancelled.";
     case "timezone":
       return "Set a timezone before connecting Google Calendar.";
     case "token":
-      return "Google did not grant ongoing access. Remove Syncopal from your Google account permissions and try again.";
+      return "Google did not grant ongoing access. Remove Syncopals from your Google account permissions and try again.";
     case "config":
       return "Google Calendar is not set up on this server yet.";
     case "failed":

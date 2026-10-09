@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LoaderCircle } from "lucide-react";
 
-export const PULL_REFRESH_EVENT = "syncopal:pull-refresh";
+export const PULL_REFRESH_EVENT = "syncopals:pull-refresh";
 
 const THRESHOLD = 72;
 const MAX_PULL = 110;

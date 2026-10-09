@@ -618,7 +618,7 @@ export function ProfileClient({
           <Smartphone size={18} /> Install app
         </h2>
         <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: "0.9rem" }}>
-          Add Syncopal to your home screen for a full-screen mobile experience.
+          Add Syncopals to your home screen for a full-screen mobile experience.
         </p>
         <button
           type="button"
@@ -630,7 +630,7 @@ export function ProfileClient({
             setDeferredPrompt(null);
           }}
         >
-          {deferredPrompt ? "Install Syncopal" : "Use browser Share → Add to Home Screen"}
+          {deferredPrompt ? "Install Syncopals" : "Use browser Share → Add to Home Screen"}
         </button>
       </div>
 
@@ -639,7 +639,7 @@ export function ProfileClient({
           <Calendar size={18} /> Google Calendar
         </h2>
         <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: "0.9rem" }}>
-          Working shifts show up on a Syncopal calendar in your Google account. Days off stay off it.
+          Working shifts show up on a Syncopals calendar in your Google account. Days off stay off it.
         </p>
         <div className="field">
           <label htmlFor="timezone">Timezone</label>

@@ -1,4 +1,4 @@
-# Syncopal
+# Syncopals
 
 Mobile-first progressive web app for nurses to manage schedules and compare them with friends and unit groups.
 
@@ -54,7 +54,7 @@ Open [http://localhost:3000](http://localhost:3000).
 - Privacy: full details vs busy/free vs hidden (per friend)
 - PWA install + offline shift cache / sync queue
 - Web Push for friend requests
-- Google Calendar: connect from Profile and working shifts appear on a Syncopal calendar
+- Google Calendar: connect from Profile and working shifts appear on a Syncopals calendar
 
 ## Deploy
 

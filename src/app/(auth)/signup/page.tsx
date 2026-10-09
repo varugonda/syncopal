@@ -9,7 +9,7 @@ export default function SignupPage() {
           Join the floor
         </p>
         <h1 className="brand-mark" style={{ fontSize: "2.4rem", margin: "0 0 1.5rem" }}>
-          Syncopal
+          Syncopals
         </h1>
         <div className="panel" style={{ padding: "1.25rem" }}>
           <LoginForm mode="signup" />

@@ -3,7 +3,7 @@
  * Queues upserts/deletes when offline and flushes on reconnect.
  */
 
-const DB_NAME = "syncopal";
+const DB_NAME = "syncopals";
 const STORE = "shifts";
 const QUEUE = "queue";
 

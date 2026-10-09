@@ -19,7 +19,7 @@ export const GOOGLE_OAUTH_SCOPES = `openid email ${CALENDAR_SCOPE}`;
 const REVOKED_MESSAGE =
   "Google Calendar access was removed. Connect again to resume syncing.";
 const UNAVAILABLE_MESSAGE =
-  "Couldn't update Google Calendar. Your shifts are still saved in Syncopal.";
+  "Couldn't update Google Calendar. Your shifts are still saved in Syncopals.";
 
 const STATE_COOKIE = "google_oauth_state";
 
@@ -379,6 +379,24 @@ async function pushShift(accessToken: string, connection: Connection, shift: Shi
   await db.update(shifts).set({ googleEventId: eventId }).where(eq(shifts.id, shift.id));
 }
 
+const renamedCalendars = new Set<string>();
+
+async function ensureCalendarName(accessToken: string, calendarId: string) {
+  if (renamedCalendars.has(calendarId)) return;
+  renamedCalendars.add(calendarId);
+  try {
+    const current = await googleJson(accessToken, calendarUrl(calendarId));
+    const summary = (current.json as { summary?: string }).summary;
+    if (!current.res.ok || summary === "Syncopals") return;
+    await googleJson(accessToken, calendarUrl(calendarId), {
+      method: "PATCH",
+      body: JSON.stringify({ summary: "Syncopals" }),
+    });
+  } catch {
+    renamedCalendars.delete(calendarId);
+  }
+}
+
 async function withAccess(
   userId: string,
   run: (accessToken: string, connection: Connection) => Promise<void>,
@@ -391,6 +409,7 @@ async function withAccess(
     return;
   }
   try {
+    await ensureCalendarName(access.accessToken, connection.calendarId);
     await run(access.accessToken, connection);
     await clearSyncError(userId);
   } catch (err) {
@@ -470,13 +489,13 @@ export async function resyncAllShifts(userId: string) {
   });
 }
 
-export async function createSyncopalCalendar(accessToken: string, timeZone: string) {
+export async function createSyncopalsCalendar(accessToken: string, timeZone: string) {
   const { res, json } = await googleJson(
     accessToken,
     "https://www.googleapis.com/calendar/v3/calendars",
     {
       method: "POST",
-      body: JSON.stringify({ summary: "Syncopal", timeZone }),
+      body: JSON.stringify({ summary: "Syncopals", timeZone }),
     },
   );
   if (!res.ok || !json.id) {
@@ -515,7 +534,7 @@ export async function finishGoogleConnect(input: {
     calendarId && (await calendarExists(input.accessToken, calendarId)),
   );
   if (!reusable) {
-    calendarId = await createSyncopalCalendar(input.accessToken, user.timezone);
+    calendarId = await createSyncopalsCalendar(input.accessToken, user.timezone);
   }
 
   await db.transaction(async (tx) => {
