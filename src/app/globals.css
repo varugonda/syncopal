@@ -17,8 +17,10 @@
   --radius: 18px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  /* Inner nav height (pads + icons/labels), excluding bottom safe inset */
-  --bottom-nav-content: 3.75rem;
+  /* Full bottom bar when the home-indicator inset is 0 */
+  --bottom-nav-content: 4.5rem;
+  /* Extra space so page content clears the bar instead of sitting on it */
+  --page-bottom-buffer: 2rem;
   --vv-bottom: 0px;
 }
 
@@ -120,6 +122,12 @@ textarea {
   flex: 1;
   padding: calc(1rem + var(--safe-top)) 1rem
     calc(var(--bottom-nav-content) + max(0.5rem, var(--safe-bottom)));
+}
+
+.app-main-nav {
+  padding-bottom: calc(
+    var(--bottom-nav-content) + var(--page-bottom-buffer) + var(--safe-bottom)
+  );
 }
 
 .brand-mark {
@@ -452,4 +460,109 @@ textarea {
     opacity: 1;
     transform: translate(-50%, 0);
   }
+}
+
+/* Black, white, and yellow so text and controls stay readable. */
+html[data-contrast="high"] {
+  color-scheme: dark;
+  --bg-deep: #000000;
+  --bg-mid: #000000;
+  --bg-panel: #000000;
+  --bg-elevated: #000000;
+  --ink: #ffffff;
+  --ink-muted: #ffffff;
+  --accent: #ffe14a;
+  --accent-soft: #ffe14a;
+  --teal: #7dffe8;
+  --teal-deep: #7dffe8;
+  --danger: #ffb4a8;
+  --line: #ffffff;
+  --shadow: none;
+}
+
+html[data-contrast="high"] body {
+  background-color: #000000;
+  background-image: none;
+}
+
+html[data-contrast="high"] .panel,
+html[data-contrast="high"] .sheet,
+html[data-contrast="high"] .toast,
+html[data-contrast="high"] .bottom-nav {
+  background: #000000;
+  border-color: #ffffff;
+  border-width: 2px;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+html[data-contrast="high"] .bottom-nav {
+  border-top-style: solid;
+}
+
+html[data-contrast="high"] .nav-item {
+  color: #ffffff;
+}
+
+html[data-contrast="high"] .nav-item.active {
+  color: #000000;
+  background: #ffe14a;
+}
+
+html[data-contrast="high"] .btn-primary {
+  background: #ffe14a;
+  color: #000000;
+  border: 2px solid #ffffff;
+}
+
+html[data-contrast="high"] .btn-secondary {
+  background: #000000;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+}
+
+html[data-contrast="high"] .btn-danger {
+  background: #000000;
+  color: #ffffff;
+  border: 2px solid #ffb4a8;
+}
+
+html[data-contrast="high"] .btn:disabled {
+  opacity: 1;
+  background: #000000;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+}
+
+html[data-contrast="high"] .field input,
+html[data-contrast="high"] .field select,
+html[data-contrast="high"] .field textarea,
+html[data-contrast="high"] .chip,
+html[data-contrast="high"] .cal-cell {
+  background: #000000;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+}
+
+html[data-contrast="high"] .cal-cell.muted {
+  opacity: 1;
+  border-style: dashed;
+}
+
+html[data-contrast="high"] .cal-cell.today,
+html[data-contrast="high"] .cal-cell.selected,
+html[data-contrast="high"] .cal-cell.free-together {
+  border-color: #ffe14a;
+  background: #000000;
+  box-shadow: none;
+}
+
+html[data-contrast="high"] :focus-visible {
+  outline: 3px solid #ffe14a;
+  outline-offset: 2px;
+}
+
+html[data-contrast="high"] ::placeholder {
+  color: #ffffff;
+  opacity: 1;
 }
