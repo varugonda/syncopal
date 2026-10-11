@@ -178,6 +178,71 @@ const marchView = daysOf("vacation March 10-14", {
 assert.equal(marchView[0]?.date, "2027-03-10");
 assert.equal(marchView.at(-1)?.date, "2027-03-14");
 
+const cleared = parse("clear Monday");
+assert.deepEqual(cleared.errors, []);
+assert.deepEqual(
+  cleared.days.map((day) => `${day.date} ${day.action}`),
+  ["2026-10-12 clear"],
+);
+
+assert.deepEqual(
+  parse("clear this weekend").days.map((day) => day.date),
+  ["2026-10-10", "2026-10-11"],
+);
+assert.equal(parse("clear next week").days.length, 7);
+assert.equal(parse("delete my shift on Tuesday").days[0]?.date, "2026-10-13");
+assert.equal(parse("remove me from Friday").days[0]?.action, "clear");
+
+const clearWins = parse("nights Mon, clear Mon");
+assert.equal(clearWins.days.length, 1);
+assert.equal(clearWins.days[0]?.action, "clear");
+
+const setWins = parse("clear Mon, nights Mon");
+assert.equal(setWins.days[0]?.action, "set");
+assert.equal(setWins.days[0]?.shift_type_id, "night");
+
+assert.equal(daysOf("off Monday")[0]?.type, "off");
+assert.equal(parse("clear").errors.length, 1);
+assert.equal(parse("clear blue Monday").days.length, 0);
+
+const twoWeekends = daysOf("put me on night shift for the next two weekends");
+assert.deepEqual(
+  twoWeekends.map((day) => `${day.date} ${day.type} ${day.start}-${day.end}`),
+  [
+    "2026-10-10 night 19:00-07:00",
+    "2026-10-11 night 19:00-07:00",
+    "2026-10-17 night 19:00-07:00",
+    "2026-10-18 night 19:00-07:00",
+  ],
+);
+
+assert.deepEqual(
+  daysOf("schedule me for days the next three Mondays").map((day) => day.date),
+  ["2026-10-12", "2026-10-19", "2026-10-26"],
+);
+
+assert.equal(daysOf("off the next two weeks").length, 14);
+assert.equal(daysOf("off the next two weeks")[0]?.date, "2026-10-11");
+
+const casual = parse(
+  "I think I want nights this weekend but sunday should be off, and also the following weekend",
+);
+assert.deepEqual(casual.errors, []);
+assert.deepEqual(
+  casual.days.map((day) => `${day.date} ${day.action} ${day.shift_type_id}`),
+  [
+    "2026-10-10 set night",
+    "2026-10-11 set off",
+    "2026-10-17 set night",
+    "2026-10-18 set night",
+  ],
+);
+
+const clearWeekends = parse("clear the next two weekends");
+assert.deepEqual(clearWeekends.errors, []);
+assert.equal(clearWeekends.days.length, 4);
+assert.ok(clearWeekends.days.every((day) => day.action === "clear"));
+
 const weekOf = daysOf("week of March 10: D N off", { weekStartsOn: 0 });
 assert.equal(weekOf[0]?.date, "2027-03-07");
 assert.deepEqual(

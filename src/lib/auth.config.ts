@@ -25,7 +25,10 @@ export const authConfig = {
       const path = request.nextUrl.pathname;
       const isLoggedIn = !!auth?.user;
       const isAuthRoute =
-        path.startsWith("/login") || path.startsWith("/signup");
+        path.startsWith("/login") ||
+        path.startsWith("/signup") ||
+        path.startsWith("/forgot-password") ||
+        path.startsWith("/reset-password");
       const isPublic =
         path === "/" ||
         isAuthRoute ||

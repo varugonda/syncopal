@@ -45,6 +45,14 @@ function startOfDaySafe(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
+function saveLabel(days: ParsedScheduleDay[]): string {
+  const clears = days.filter((day) => day.action === "clear").length;
+  const noun = days.length === 1 ? "day" : "days";
+  if (clears === days.length) return `Clear ${days.length} ${noun}`;
+  if (clears > 0) return `Apply ${days.length} ${noun}`;
+  return `Save ${days.length} ${noun}`;
+}
+
 function timeLabel(start: string | null, end: string | null): string | null {
   if (!start && !end) return null;
   return [start, end]
@@ -111,7 +119,7 @@ export function SchedulePhraseEntry({
           id="schedule-phrase"
           rows={3}
           value={text}
-          placeholder="nights Mon Wed Fri, off this weekend"
+          placeholder="put me on night shift for the next two weekends"
           onChange={(event) => {
             setText(event.target.value);
             setResult(null);
@@ -146,6 +154,19 @@ export function SchedulePhraseEntry({
           ))}
           {result.days.map((day) => {
             const when = timeLabel(day.start_time, day.end_time);
+            const clearing = day.action === "clear";
+            const detail = clearing
+              ? occupied.has(day.date)
+                ? "Clear · removes current shift"
+                : "Clear · nothing scheduled"
+              : [
+                  day.shift_label,
+                  when,
+                  day.assignment_label,
+                  occupied.has(day.date) ? "replaces current shift" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
             return (
               <div
                 key={day.date}
@@ -159,10 +180,7 @@ export function SchedulePhraseEntry({
                 <div>
                   <strong>{format(dateFromKey(day.date), "EEE, MMM d")}</strong>
                   <p style={{ margin: "0.15rem 0 0", color: "var(--ink-muted)", fontSize: "0.85rem" }}>
-                    {day.shift_label}
-                    {when ? ` · ${when}` : ""}
-                    {day.assignment_label ? ` · ${day.assignment_label}` : ""}
-                    {occupied.has(day.date) ? " · replaces current shift" : ""}
+                    {detail}
                   </p>
                 </div>
                 <button
@@ -184,7 +202,7 @@ export function SchedulePhraseEntry({
           })}
           {count > 0 && (
             <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={saving}>
-              {saving ? "Saving…" : `Save ${count} ${count === 1 ? "day" : "days"}`}
+              {saving ? "Saving…" : saveLabel(result.days)}
             </button>
           )}
         </div>

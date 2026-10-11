@@ -19,6 +19,8 @@ import type { ShiftType } from "@/lib/types";
 
 export type ParsedScheduleDay = {
   date: string;
+  /** `set` writes a shift. `clear` deletes the shift on that date. */
+  action: "set" | "clear";
   shift_type_id: string;
   shift_label: string;
   start_time: string | null;
@@ -141,6 +143,84 @@ const FILLERS = new Set([
   "start",
   "begins",
   "beginning",
+  "put",
+  "schedule",
+  "sign",
+  "up",
+  "want",
+  "need",
+  "gonna",
+  "lets",
+  "let's",
+  "make",
+  "set",
+  "think",
+  "maybe",
+  "just",
+  "also",
+  "should",
+  "be",
+  "would",
+  "could",
+  "can",
+  "you",
+  "your",
+  "onto",
+  "into",
+  "as",
+  "well",
+  "too",
+  "again",
+  "really",
+  "actually",
+  "hey",
+  "throw",
+  "kinda",
+  "kind",
+  "probably",
+  "going",
+  "wanna",
+  "have",
+  "has",
+  "been",
+  "get",
+  "got",
+  "keep",
+  "same",
+  "both",
+  "them",
+  "those",
+  "these",
+  "it",
+  "its",
+  "we",
+  "our",
+  "us",
+  "thanks",
+  "thank",
+  "ok",
+  "okay",
+  "yeah",
+  "yes",
+  "so",
+  "though",
+  "although",
+  "while",
+  "when",
+  "during",
+  "over",
+  "all",
+  "coming",
+  "upcoming",
+  "soon",
+  "pretty",
+  "very",
+  "some",
+  "only",
+  "still",
+  "even",
+  "already",
+  "about",
 ]);
 
 const WEEKDAY =
@@ -180,13 +260,15 @@ export function parseSchedulePhrase(
 
   const byDate = new Map<string, ParsedScheduleDay>();
   const errors: ScheduleParseError[] = [];
+  let primary: ShiftSample | null = null;
 
-  for (const clause of splitClauses(text, splitPhrases(aliases))) {
-    const parsed = parseClause(clause, ctx);
+  for (const piece of splitClauses(text, splitPhrases(aliases))) {
+    const parsed = parseClause(piece.text, ctx, piece.exception ? null : primary);
     if (parsed.error) {
-      errors.push({ text: clause, message: parsed.error });
+      errors.push({ text: piece.text, message: parsed.error });
       continue;
     }
+    if (!piece.exception && parsed.sample) primary = parsed.sample;
     for (const day of parsed.days) byDate.set(day.date, day);
   }
 
@@ -203,12 +285,26 @@ type ClauseContext = {
   sequenceOrigin: Date;
 };
 
+type ShiftSample = {
+  type: ShiftType;
+  clock: ClockRange;
+  assignment: string | null;
+};
+
+type ClausePiece = { text: string; exception: boolean };
+
 function parseClause(
   clause: string,
   ctx: ClauseContext,
-): { days: ParsedScheduleDay[]; error?: string } {
-  const assignment = extractAssignment(clause);
-  const clock = extractTime(assignment.text);
+  fallback: ShiftSample | null,
+): { days: ParsedScheduleDay[]; error?: string; sample?: ShiftSample } {
+  const cleared = stripClearWords(clause);
+  if (cleared.found) {
+    return parseClearClause(cleared.text, clause, ctx);
+  }
+
+  let assignment = extractAssignment(clause);
+  let clock = extractTime(assignment.text);
   const sequence = trySequence(clock.text, ctx, assignment.key, clock);
   if (sequence) return sequence;
 
@@ -216,6 +312,14 @@ function parseClause(
   let type = shift.type;
   if (!type && clock.start && clock.end) {
     type = inferShiftType(clock.start, clock.end, ctx.shiftTypes);
+  }
+  const sample: ShiftSample | undefined = type
+    ? { type, clock, assignment: assignment.key }
+    : undefined;
+  if (!type && fallback) {
+    type = fallback.type;
+    if (!clock.start && !clock.end) clock = { ...fallback.clock, text: clock.text };
+    if (!assignment.key) assignment = { key: fallback.assignment, text: assignment.text };
   }
   if (!type) {
     return { days: [], error: `No shift type in "${clause}"` };
@@ -234,7 +338,34 @@ function parseClause(
 
   return {
     days: dates.dates.map((date) => toDay(date, type, clock, assignment.key)),
+    sample,
   };
+}
+
+function parseClearClause(
+  text: string,
+  clause: string,
+  ctx: ClauseContext,
+): { days: ParsedScheduleDay[]; error?: string } {
+  const dates = extractDates(text, ctx);
+  if (dates.error) return { days: [], error: dates.error };
+  const leftover = leftoverWords(dates.text);
+  if (leftover) {
+    return { days: [], error: `Couldn't read "${leftover}" in "${clause}"` };
+  }
+  if (dates.dates.length === 0) {
+    return { days: [], error: `No dates in "${clause}"` };
+  }
+  return { days: dates.dates.map(toClearDay) };
+}
+
+function stripClearWords(text: string): { text: string; found: boolean } {
+  let found = false;
+  const next = text.replace(/(?:^|\s)(?:clear|remove|delete|erase|wipe)(?=\s|$)/gi, () => {
+    found = true;
+    return " ";
+  });
+  return { text: next.replace(/\s+/g, " ").trim(), found };
 }
 
 function trySequence(
@@ -323,6 +454,7 @@ function toDay(
   const hasClock = Boolean(clock.start || clock.end);
   return {
     date: format(date, "yyyy-MM-dd"),
+    action: "set",
     shift_type_id: type.id,
     shift_label: type.label,
     start_time: off ? null : hasClock ? clock.start ?? hhmm(type.default_start) : hhmm(type.default_start),
@@ -332,18 +464,68 @@ function toDay(
   };
 }
 
+function toClearDay(date: Date): ParsedScheduleDay {
+  return {
+    date: format(date, "yyyy-MM-dd"),
+    action: "clear",
+    shift_type_id: "",
+    shift_label: "Clear",
+    start_time: null,
+    end_time: null,
+    assignment: null,
+    assignment_label: null,
+  };
+}
+
 function extractDates(
   text: string,
   ctx: ClauseContext,
 ): { dates: Date[]; text: string; error?: string } {
   let working = text;
   const dates: Date[] = [];
+  let tooLong = false;
 
-  working = working.replace(/\b(?:(this|next|the)\s+)?weekend\b/i, (full, which: string | undefined) => {
-    const kind = which?.toLowerCase() === "next" ? "next" : "this";
-    dates.push(...weekendDates(ctx.ref, kind));
+  working = working.replace(
+    new RegExp(
+      `\\b(?:the\\s+|this\\s+)?next\\s+(?:a\\s+)?(${COUNT_WORD})(?:\\s+of)?\\s+(${COUNT_UNIT})\\b`,
+      "gi",
+    ),
+    (full, countWord: string, unit: string) => {
+      const count = countFrom(countWord);
+      if (count == null) return full;
+      const span = countedDates(unit.toLowerCase(), count, ctx);
+      if (span === "too-long") {
+        tooLong = true;
+        return " ";
+      }
+      dates.push(...span);
+      return " ";
+    },
+  );
+  if (tooLong) {
+    return { dates: [], text, error: `That range in "${text}" is longer than two months` };
+  }
+
+  working = working.replace(/\b(?:the\s+)?one\s+after\b/gi, () => {
+    dates.push(...weekendDates(ctx.ref, "next"));
     return " ";
   });
+  working = working.replace(
+    /\b(?:the\s+)?(?:following\s+weekend|weekend\s+after(?:\s+(?:that|this|it))?)\b/gi,
+    () => {
+      dates.push(...weekendDates(ctx.ref, "next"));
+      return " ";
+    },
+  );
+  working = working.replace(
+    /\b(?:(this|next|the|following)\s+)?weekend\b/gi,
+    (_full, which: string | undefined) => {
+      const word = which?.toLowerCase();
+      const kind = word === "next" || word === "following" ? "next" : "this";
+      dates.push(...weekendDates(ctx.ref, kind));
+      return " ";
+    },
+  );
 
   const weekMatch = /\b(this|next)\s+week\b/i.exec(working);
   if (weekMatch) {
@@ -520,6 +702,85 @@ function consumeWeekdays(
   return { dates, text: working };
 }
 
+const COUNT_WORD =
+  "\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|couple";
+const COUNT_UNIT =
+  "weekends|weeks|weekdays|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays";
+
+function countFrom(token: string): number | null {
+  if (token.toLowerCase() === "couple") return 2;
+  const named: Record<string, number> = {
+    one: 1,
+    two: 2,
+    three: 3,
+    four: 4,
+    five: 5,
+    six: 6,
+    seven: 7,
+    eight: 8,
+    nine: 9,
+    ten: 10,
+    eleven: 11,
+    twelve: 12,
+  };
+  const value = named[token.toLowerCase()] ?? Number(token);
+  if (!Number.isInteger(value) || value < 1 || value > 12) return null;
+  return value;
+}
+
+function countedDates(
+  unit: string,
+  count: number,
+  ctx: ClauseContext,
+): Date[] | "too-long" {
+  if (unit === "weekends") return nextWeekends(ctx.ref, count);
+  if (unit === "weeks") {
+    if (count * 7 > MAX_SPAN_DAYS) return "too-long";
+    return nextCalendarWeeks(ctx.ref, count, ctx.weekStartsOn);
+  }
+  if (unit === "weekdays") return nextWeekdays(ctx.ref, count);
+  const dow = weekdayIndex(unit.replace(/s$/, ""));
+  if (dow == null) return [];
+  return nextWeekdayOccurrences(ctx.ref, dow, count);
+}
+
+function nextWeekends(ref: Date, count: number): Date[] {
+  const [saturday] = weekendDates(ref, "this");
+  const days: Date[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const start = addDays(saturday, index * 7);
+    days.push(start, addDays(start, 1));
+  }
+  return days;
+}
+
+function nextCalendarWeeks(ref: Date, count: number, weekStartsOn: WeekStartsOn): Date[] {
+  const start = addWeeks(startOfWeek(ref, { weekStartsOn }), 1);
+  return Array.from({ length: count * 7 }, (_, index) => addDays(start, index));
+}
+
+function nextWeekdays(ref: Date, count: number): Date[] {
+  const days: Date[] = [];
+  let cursor = startOfDay(ref);
+  for (let guard = 0; days.length < count && guard < 40; guard += 1) {
+    const dow = cursor.getDay();
+    if (dow !== 0 && dow !== 6) days.push(cursor);
+    cursor = addDays(cursor, 1);
+  }
+  return days;
+}
+
+function nextWeekdayOccurrences(ref: Date, weekday: number, count: number): Date[] {
+  const today = startOfDay(ref);
+  const delta = (weekday - today.getDay() + 7) % 7;
+  let cursor = addDays(today, delta);
+  return Array.from({ length: count }, () => {
+    const day = cursor;
+    cursor = addDays(cursor, 7);
+    return day;
+  });
+}
+
 function weekendDates(ref: Date, which: "this" | "next"): Date[] {
   const day = ref.getDay();
   const today = startOfDay(ref);
@@ -543,7 +804,7 @@ function firstChrono(
 }
 
 function acceptChrono(text: string): boolean {
-  const source = text.trim();
+  const source = text.trim().replace(/^on\s+/i, "");
   const pattern = new RegExp(
     `^(?:today|tomorrow|yesterday|tonight|(?:next|this)\\s+(?:${WEEKDAY})|(?:${WEEKDAY})(?:\\s*(?:-|through|thru|to)\\s*(?:${WEEKDAY}))?|(?:${MONTH})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:\\s*-\\s*\\d{1,2}(?:st|nd|rd|th)?)?|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?|\\d{1,2}(?:st|nd|rd|th)?\\s+of\\s+(?:${MONTH})[a-z]*)$`,
     "i",
@@ -695,27 +956,50 @@ function buildAliases(types: ShiftType[]): Alias[] {
 function splitPhrases(aliases: Alias[]): string[] {
   const phrases = new Set<string>(aliases.map((alias) => alias.phrase));
   for (const { phrase } of ASSIGNMENT_ALIASES) phrases.add(phrase);
+  for (const phrase of ["clear", "remove", "delete", "erase", "wipe"]) phrases.add(phrase);
   return [...phrases].sort((a, b) => b.length - a.length);
 }
 
-function splitClauses(input: string, phrases: string[]): string[] {
-  const chunks: string[] = [];
+function splitClauses(input: string, phrases: string[]): ClausePiece[] {
+  const chunks: ClausePiece[] = [];
   for (const line of input.split(/\n+|;\s*|\s+then\s+/i)) {
-    const parts = line.split(/\s*,\s*/);
-    let current = parts[0] ?? "";
-    for (let index = 1; index < parts.length; index += 1) {
-      const part = parts[index] ?? "";
-      const head = part.replace(/^and\s+/i, "");
-      if (phrases.some((phrase) => head.toLowerCase() === phrase || head.toLowerCase().startsWith(`${phrase} `))) {
-        chunks.push(current);
-        current = head;
-      } else {
-        current = `${current}, ${part}`;
+    const bits = line.split(/\s+(but|except|and also)\s+/i);
+    let exception = false;
+    for (let index = 0; index < bits.length; index += 1) {
+      const bit = bits[index] ?? "";
+      if (index % 2 === 1) {
+        exception = bit.toLowerCase() !== "and also";
+        continue;
       }
+      chunks.push(...splitCommaClauses(bit, phrases, exception));
     }
-    chunks.push(current);
   }
-  return chunks.map((chunk) => chunk.trim()).filter(Boolean);
+  return chunks;
+}
+
+function tidyClause(text: string): string {
+  return text.trim().replace(/[,.!?;:]+$/g, "").replace(/\s+/g, " ").trim();
+}
+
+function splitCommaClauses(line: string, phrases: string[], exception: boolean): ClausePiece[] {
+  const chunks: ClausePiece[] = [];
+  const parts = line.split(/\s*,\s*/);
+  let current = parts[0] ?? "";
+  for (let index = 1; index < parts.length; index += 1) {
+    const part = parts[index] ?? "";
+    if (!part.trim()) continue;
+    const head = part.replace(/^and\s+/i, "");
+    if (phrases.some((phrase) => head.toLowerCase() === phrase || head.toLowerCase().startsWith(`${phrase} `))) {
+      const text = tidyClause(current);
+      if (text) chunks.push({ text, exception });
+      current = head;
+    } else {
+      current = `${current}, ${part}`;
+    }
+  }
+  const text = tidyClause(current);
+  if (text) chunks.push({ text, exception });
+  return chunks;
 }
 
 function extractAssignment(text: string): { key: string | null; text: string } {

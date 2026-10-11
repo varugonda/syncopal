@@ -130,7 +130,9 @@ export function ScheduleClient({
   const current = selected ? map.get(selected) ?? null : null;
 
   async function saveParsedDays(rows: ParsedScheduleDay[]) {
-    const payloads = rows.map((row) => ({
+    const clears = rows.filter((row) => row.action === "clear");
+    const sets = rows.filter((row) => row.action !== "clear");
+    const setPayloads = sets.map((row) => ({
       date: row.date,
       shift_type_id: row.shift_type_id,
       start_time: row.start_time,
@@ -138,16 +140,26 @@ export function ScheduleClient({
       note: map.get(row.date)?.note ?? null,
       assignment: row.assignment,
     }));
+
     if (!navigator.onLine) {
-      for (const row of payloads) {
+      for (const row of clears) {
+        const existing = map.get(row.date);
+        if (!existing) continue;
+        await enqueueShiftMutation({ type: "delete", payload: { id: existing.id } });
+      }
+      for (const row of setPayloads) {
         await enqueueShiftMutation({ type: "upsert", payload: row });
       }
       setShifts((prev) => {
-        const dates = new Set(payloads.map((row) => row.date));
-        const others = prev.filter((shift) => !dates.has(normalizeDateKey(shift.date)));
+        const clearDates = new Set(clears.map((row) => row.date));
+        const setDates = new Set(setPayloads.map((row) => row.date));
+        const others = prev.filter((shift) => {
+          const key = normalizeDateKey(shift.date);
+          return !clearDates.has(key) && !setDates.has(key);
+        });
         return [
           ...others,
-          ...payloads.map(
+          ...setPayloads.map(
             (row) =>
               ({
                 id: `local-${row.date}`,
@@ -160,7 +172,13 @@ export function ScheduleClient({
       });
       return;
     }
-    for (const row of payloads) {
+
+    for (const row of clears) {
+      const existing = map.get(row.date);
+      if (!existing || existing.id.startsWith("local-")) continue;
+      await deleteShiftAction(existing.id);
+    }
+    for (const row of setPayloads) {
       await upsertShiftAction(row);
     }
     await load();
