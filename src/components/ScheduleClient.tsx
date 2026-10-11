@@ -5,7 +5,16 @@ import Link from "next/link";
 import { Camera, LayoutGrid, Rows3 } from "lucide-react";
 import { CalendarMonth } from "@/components/CalendarMonth";
 import { DaySheet } from "@/components/DaySheet";
-import { parseMonthKey, shiftsByDate, toDateKey, weekStartsOnFromPref, type WeekStartsOn } from "@/lib/calendar";
+import { SchedulePhraseEntry } from "@/components/SchedulePhraseEntry";
+import {
+  normalizeDateKey,
+  parseMonthKey,
+  shiftsByDate,
+  toDateKey,
+  weekStartsOnFromPref,
+  type WeekStartsOn,
+} from "@/lib/calendar";
+import type { ParsedScheduleDay } from "@/lib/parse-schedule-phrase";
 import {
   cacheShiftsLocally,
   enqueueShiftMutation,
@@ -102,6 +111,7 @@ export function ScheduleClient({
               start_time: string | null;
               end_time: string | null;
               note: string | null;
+              assignment?: string | null;
             },
           );
         } else if (item.payload.id) {
@@ -118,6 +128,61 @@ export function ScheduleClient({
 
   const map = useMemo(() => shiftsByDate(shifts), [shifts]);
   const current = selected ? map.get(selected) ?? null : null;
+
+  async function saveParsedDays(rows: ParsedScheduleDay[]) {
+    const clears = rows.filter((row) => row.action === "clear");
+    const sets = rows.filter((row) => row.action !== "clear");
+    const setPayloads = sets.map((row) => ({
+      date: row.date,
+      shift_type_id: row.shift_type_id,
+      start_time: row.start_time,
+      end_time: row.end_time,
+      note: map.get(row.date)?.note ?? null,
+      assignment: row.assignment,
+    }));
+
+    if (!navigator.onLine) {
+      for (const row of clears) {
+        const existing = map.get(row.date);
+        if (!existing) continue;
+        await enqueueShiftMutation({ type: "delete", payload: { id: existing.id } });
+      }
+      for (const row of setPayloads) {
+        await enqueueShiftMutation({ type: "upsert", payload: row });
+      }
+      setShifts((prev) => {
+        const clearDates = new Set(clears.map((row) => row.date));
+        const setDates = new Set(setPayloads.map((row) => row.date));
+        const others = prev.filter((shift) => {
+          const key = normalizeDateKey(shift.date);
+          return !clearDates.has(key) && !setDates.has(key);
+        });
+        return [
+          ...others,
+          ...setPayloads.map(
+            (row) =>
+              ({
+                id: `local-${row.date}`,
+                user_id: userId,
+                ...row,
+                shift_type: shiftTypes.find((type) => type.id === row.shift_type_id),
+              }) as Shift,
+          ),
+        ];
+      });
+      return;
+    }
+
+    for (const row of clears) {
+      const existing = map.get(row.date);
+      if (!existing || existing.id.startsWith("local-")) continue;
+      await deleteShiftAction(existing.id);
+    }
+    for (const row of setPayloads) {
+      await upsertShiftAction(row);
+    }
+    await load();
+  }
 
   return (
     <div style={{ display: "grid", gap: "1rem" }}>
@@ -192,6 +257,15 @@ export function ScheduleClient({
       <Link href="/schedule/upload" className="btn btn-secondary">
         <Camera size={18} /> Upload screenshot
       </Link>
+
+      <SchedulePhraseEntry
+        shiftTypes={shiftTypes}
+        anchor={month}
+        startDate={selected}
+        weekStartsOn={weekStartsOn}
+        occupiedDates={shifts.map((shift) => normalizeDateKey(shift.date))}
+        onSave={saveParsedDays}
+      />
 
       <CalendarMonth
         month={month}

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { signInAction, signUpAction } from "@/lib/actions";
@@ -71,6 +72,13 @@ export function LoginForm({ mode }: { mode: "login" | "signup" }) {
           required
         />
       </div>
+      {mode === "login" && (
+        <p style={{ margin: "-0.25rem 0 0", textAlign: "right" }}>
+          <Link href="/forgot-password" style={{ color: "var(--accent-soft)", fontSize: "0.9rem" }}>
+            Forgot password?
+          </Link>
+        </p>
+      )}
       {error && (
         <p style={{ color: "var(--danger)", margin: 0, fontSize: "0.9rem" }}>
           {error}
