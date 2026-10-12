@@ -6,6 +6,7 @@ import { Camera, LayoutGrid, Rows3 } from "lucide-react";
 import { CalendarMonth } from "@/components/CalendarMonth";
 import { DaySheet } from "@/components/DaySheet";
 import { SchedulePhraseEntry } from "@/components/SchedulePhraseEntry";
+import { BETA_FEATURES } from "@/beta/config";
 import {
   normalizeDateKey,
   parseMonthKey,
@@ -258,14 +259,17 @@ export function ScheduleClient({
         <Camera size={18} /> Upload screenshot
       </Link>
 
-      <SchedulePhraseEntry
-        shiftTypes={shiftTypes}
-        anchor={month}
-        startDate={selected}
-        weekStartsOn={weekStartsOn}
-        occupiedDates={shifts.map((shift) => normalizeDateKey(shift.date))}
-        onSave={saveParsedDays}
-      />
+      {/* BETA: schedule phrase entry — hidden until schedulePhrase is enabled. */}
+      {BETA_FEATURES.schedulePhrase ? (
+        <SchedulePhraseEntry
+          shiftTypes={shiftTypes}
+          anchor={month}
+          startDate={selected}
+          weekStartsOn={weekStartsOn}
+          occupiedDates={shifts.map((shift) => normalizeDateKey(shift.date))}
+          onSave={saveParsedDays}
+        />
+      ) : null}
 
       <CalendarMonth
         month={month}
