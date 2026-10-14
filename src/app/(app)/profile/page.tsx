@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ProfileClient } from "@/components/ProfileClient";
 import { auth } from "@/lib/auth";
+import { DEVELOPER_EMAIL } from "@/lib/developer";
 import {
   acceptedFriendOptions,
   getColorPrefs,
@@ -66,6 +67,7 @@ export default async function ProfilePage({
       colorPrefs={colorPrefs}
       googleNotice={googleNotice(params.google)}
       googleNoticeOk={params.google === "connected"}
+      showFeedbackInbox={(profile.email ?? "").toLowerCase() === DEVELOPER_EMAIL}
     />
   );
 }

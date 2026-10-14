@@ -2,6 +2,7 @@
 
 import { hash } from "bcryptjs";
 import { and, eq, gte, lte, or } from "drizzle-orm";
+import webpush from "web-push";
 import { endOfMonth, format, startOfMonth } from "date-fns";
 import { AuthError } from "next-auth";
 import { revalidatePath } from "next/cache";
@@ -538,11 +539,49 @@ export async function saveTimePrefAction(
 
 export async function savePushSubscriptionAction(subscription: unknown) {
   const userId = await requireUserId();
+  const next = subscription as { endpoint?: string } | null;
+  if (!next?.endpoint) return { ok: false as const, error: "Invalid subscription" };
+
+  const [current] = await db
+    .select({ pushSubscription: users.pushSubscription })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  const previous = current?.pushSubscription as { endpoint?: string } | null;
+  const changed = previous?.endpoint !== next.endpoint;
+
   await db
     .update(users)
     .set({ pushSubscription: subscription as object, updatedAt: new Date() })
     .where(eq(users.id, userId));
+
+  if (changed) {
+    await sendSubscriptionConfirmation(next as webpush.PushSubscription);
+  }
   return { ok: true as const };
+}
+
+async function sendSubscriptionConfirmation(subscription: webpush.PushSubscription) {
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const privateKey = process.env.VAPID_PRIVATE_KEY;
+  if (!publicKey || !privateKey || !subscription.endpoint) return;
+  try {
+    webpush.setVapidDetails(
+      process.env.VAPID_SUBJECT ?? "mailto:hello@syncopals.app",
+      publicKey,
+      privateKey,
+    );
+    await webpush.sendNotification(
+      subscription,
+      JSON.stringify({
+        title: "Notifications are on",
+        body: "This home screen app will get Syncopals alerts.",
+        url: "/home",
+      }),
+    );
+  } catch {
+    // The new subscription is already saved.
+  }
 }
 
 export async function loadComparePeopleAction(

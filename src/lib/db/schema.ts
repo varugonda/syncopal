@@ -180,6 +180,22 @@ export const shiftColorPrefs = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.shiftTypeId] })],
 );
 
+export const feedback = pgTable(
+  "feedback",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** "feature" or "bug" */
+    kind: text("kind").notNull(),
+    message: text("message").notNull(),
+    path: text("path"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("feedback_created_idx").on(t.createdAt)],
+);
+
 export const shiftTimePrefs = pgTable(
   "shift_time_prefs",
   {

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Accessibility, Bell, Calendar, Check, ChevronDown, LogOut, Pencil, Smartphone } from "lucide-react";
+import { Accessibility, Bell, Calendar, Check, ChevronDown, Inbox, LogOut, Pencil, Smartphone } from "lucide-react";
 import {
   disconnectGoogleAction,
   saveColorPrefAction,
@@ -15,6 +16,8 @@ import {
   updateProfileAction,
 } from "@/lib/actions";
 import { TimeInput } from "@/components/TimeInput";
+import { installedPushView, type LocalPush } from "@/lib/installed-push";
+import { readInstalledPush, subscribeThisInstall } from "@/lib/push-client";
 import type { Profile, ScheduleShare, ShiftType } from "@/lib/types";
 
 type FriendOpt = { id: string; display_name: string };
@@ -58,6 +61,7 @@ export function ProfileClient({
   colorPrefs: initialColors,
   googleNotice = null,
   googleNoticeOk = false,
+  showFeedbackInbox = false,
 }: {
   profile: Profile;
   shiftTypes: ShiftType[];
@@ -66,6 +70,7 @@ export function ProfileClient({
   colorPrefs: Record<string, string>;
   googleNotice?: string | null;
   googleNoticeOk?: boolean;
+  showFeedbackInbox?: boolean;
 }) {
   const router = useRouter();
   const [profile, setProfile] = useState(initial);
@@ -94,8 +99,9 @@ export function ProfileClient({
   const [deferredPrompt, setDeferredPrompt] = useState<{
     prompt: () => Promise<void>;
   } | null>(null);
-  const [pushEnabled, setPushEnabled] = useState(() => Boolean(initial.push_subscription));
-  const [pushStatus, setPushStatus] = useState<string | null>(null);
+  const [localPush, setLocalPush] = useState<LocalPush>("pending");
+  const [pushStatus, setPushStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pushSaving, setPushSaving] = useState(false);
   const [timezone, setTimezone] = useState(initial.timezone ?? "");
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -104,7 +110,6 @@ export function ProfileClient({
 
   useEffect(() => {
     setProfile(initial);
-    if (initial.push_subscription) setPushEnabled(true);
     setHighContrast(initial.high_contrast);
     document.documentElement.dataset.contrast = initial.high_contrast ? "high" : "";
     if (!isProfileFilled(initial)) setEditingProfile(true);
@@ -244,37 +249,46 @@ export function ProfileClient({
     }
   }
 
-  async function enablePush() {
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const found = await readInstalledPush();
+      if (cancelled) return;
+      setLocalPush(found.state);
+      if (found.subscription) {
+        await savePushSubscriptionAction(found.subscription.toJSON());
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function enablePush(fresh: boolean) {
     try {
-      if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-        setPushStatus("Push not supported in this browser");
-        return;
-      }
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        setPushStatus("Notifications blocked");
-        return;
-      }
-      const reg = await navigator.serviceWorker.ready;
-      const vapid = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-      if (!vapid) {
-        setPushStatus("VAPID public key not configured");
-        return;
-      }
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapid),
-      });
-      const saved = sub.toJSON();
-      await savePushSubscriptionAction(saved);
-      setProfile((current) => ({ ...current, push_subscription: saved }));
-      setPushEnabled(true);
+      setPushSaving(true);
       setPushStatus(null);
+      const saved = await subscribeThisInstall({ fresh });
+      const result = await savePushSubscriptionAction(saved);
+      if (!result.ok) {
+        setPushStatus({ ok: false, text: result.error });
+        return;
+      }
+      setProfile((current) => ({ ...current, push_subscription: saved }));
+      setLocalPush("subscribed");
+      setPushStatus({ ok: true, text: "This phone is registered." });
       router.refresh();
     } catch (err) {
-      setPushStatus(err instanceof Error ? err.message : "Push failed");
+      setPushStatus({
+        ok: false,
+        text: err instanceof Error ? err.message : "Push failed",
+      });
+    } finally {
+      setPushSaving(false);
     }
   }
+
+  const pushView = installedPushView(localPush, Boolean(initial.push_subscription));
 
   return (
     <div style={{ display: "grid", gap: "1.1rem" }}>
@@ -742,7 +756,9 @@ export function ProfileClient({
         <h2 style={{ margin: 0, fontSize: "1rem", display: "flex", gap: 8, alignItems: "center" }}>
           <Bell size={18} /> Notifications
         </h2>
-        {pushEnabled ? (
+        {pushView.checking ? (
+          <p style={{ margin: 0, color: "var(--ink-muted)" }}>Checking this install…</p>
+        ) : pushView.enabled ? (
           <div
             style={{
               display: "flex",
@@ -758,17 +774,62 @@ export function ProfileClient({
             <span style={{ display: "grid", gap: "0.15rem" }}>
               <strong style={{ fontSize: "0.95rem" }}>Notifications are on</strong>
               <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
-                Friend requests will reach this account.
+                This home screen app will get friend requests and feedback.
               </span>
             </span>
           </div>
         ) : (
-          <button type="button" className="btn btn-secondary" onClick={enablePush}>
-            Enable push notifications
+          <>
+            {pushView.needsReenable && (
+              <p style={{ margin: 0, color: "var(--ink-muted)" }}>
+                This home screen app isn&apos;t registered. An older install still has the
+                previous notification.
+              </p>
+            )}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={pushSaving}
+              onClick={() => void enablePush(pushView.needsReenable)}
+            >
+              {pushSaving
+                ? "Registering…"
+                : pushView.needsReenable
+                  ? "Re-enable notifications"
+                  : "Enable push notifications"}
+            </button>
+          </>
+        )}
+        {pushView.enabled && (
+          <button
+            type="button"
+            disabled={pushSaving}
+            onClick={() => void enablePush(true)}
+            style={{
+              margin: 0,
+              padding: 0,
+              border: "none",
+              background: "transparent",
+              color: "var(--accent-soft)",
+              fontSize: "0.85rem",
+              fontWeight: 600,
+              cursor: "pointer",
+              width: "fit-content",
+            }}
+          >
+            {pushSaving ? "Registering…" : "Re-enable on this phone"}
           </button>
         )}
         {pushStatus && (
-          <p style={{ margin: 0, color: "var(--danger)", fontSize: "0.9rem" }}>{pushStatus}</p>
+          <p
+            style={{
+              margin: 0,
+              color: pushStatus.ok ? "var(--teal)" : "var(--danger)",
+              fontSize: "0.9rem",
+            }}
+          >
+            {pushStatus.text}
+          </p>
         )}
       </div>
 
@@ -863,6 +924,12 @@ export function ProfileClient({
         )}
       </div>
 
+      {showFeedbackInbox && (
+        <Link href="/dev/feedback" className="btn btn-secondary">
+          <Inbox size={16} /> Feedback inbox
+        </Link>
+      )}
+
       <button
         type="button"
         className="btn btn-danger"
@@ -874,11 +941,4 @@ export function ProfileClient({
       {message && <p style={{ margin: 0, color: "var(--teal)" }}>{message}</p>}
     </div>
   );
-}
-
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = window.atob(base64);
-  return Uint8Array.from([...rawData].map((c) => c.charCodeAt(0)));
 }

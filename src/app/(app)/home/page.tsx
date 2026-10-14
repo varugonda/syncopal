@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getMonthWindow, getProfile, getShiftsForRange } from "@/lib/data";
+import { FeedbackPrompt } from "@/components/FeedbackPrompt";
 import { HomeRoster } from "@/components/HomeRoster";
 
 export default async function HomePage() {
@@ -23,9 +24,20 @@ export default async function HomePage() {
         <h1 className="brand-mark" style={{ margin: "0.25rem 0 0", fontSize: "clamp(2.1rem, 9vw, 2.6rem)" }}>
           Syncopals
         </h1>
-        <p style={{ margin: "0.45rem 0 0", color: "var(--ink-muted)" }}>
-          Hey {profile.display_name.split(" ")[0]} — here&apos;s what&apos;s coming up.
-        </p>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "baseline",
+            gap: "0.75rem",
+            marginTop: "0.45rem",
+          }}
+        >
+          <p style={{ margin: 0, color: "var(--ink-muted)" }}>
+            Hey {profile.display_name.split(" ")[0]} — here&apos;s what&apos;s coming up.
+          </p>
+          <FeedbackPrompt />
+        </div>
       </header>
 
       <HomeRoster myShifts={myShifts} />
