@@ -548,16 +548,14 @@ export async function savePushSubscriptionAction(subscription: unknown) {
     .where(eq(users.id, userId))
     .limit(1);
   const previous = current?.pushSubscription as { endpoint?: string } | null;
-  const changed = previous?.endpoint !== next.endpoint;
+  if (previous?.endpoint === next.endpoint) return { ok: true as const };
 
   await db
     .update(users)
     .set({ pushSubscription: subscription as object, updatedAt: new Date() })
     .where(eq(users.id, userId));
 
-  if (changed) {
-    await sendSubscriptionConfirmation(next as webpush.PushSubscription);
-  }
+  await sendSubscriptionConfirmation(next as webpush.PushSubscription);
   return { ok: true as const };
 }
 

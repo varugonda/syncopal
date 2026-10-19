@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getMonthWindow, getProfile, getShiftsForRange } from "@/lib/data";
+import { getProfile, getShiftsForRange, getUpcomingWindow } from "@/lib/data";
 import { FeedbackPrompt } from "@/components/FeedbackPrompt";
 import { HomeRoster } from "@/components/HomeRoster";
 
@@ -8,7 +8,7 @@ export default async function HomePage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
-  const { from, to } = getMonthWindow(new Date());
+  const { from, to } = getUpcomingWindow(new Date());
   const [profile, myShifts] = await Promise.all([
     getProfile(session.user.id),
     getShiftsForRange(session.user.id, from, to),

@@ -221,6 +221,18 @@ assert.deepEqual(
   ["2026-10-12", "2026-10-19", "2026-10-26"],
 );
 
+assert.deepEqual(
+  daysOf("put me on nights next 4 days").map((day) => `${day.date} ${day.type}`),
+  ["2026-10-09 night", "2026-10-10 night", "2026-10-11 night", "2026-10-12 night"],
+);
+
+assert.deepEqual(
+  daysOf("2 night shifts starting today and a day shift next monday").map(
+    (day) => `${day.date} ${day.type}`,
+  ),
+  ["2026-10-09 night", "2026-10-10 night", "2026-10-12 day"],
+);
+
 assert.equal(daysOf("off the next two weeks").length, 14);
 assert.equal(daysOf("off the next two weeks")[0]?.date, "2026-10-11");
 

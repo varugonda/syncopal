@@ -485,6 +485,26 @@ function extractDates(
   const dates: Date[] = [];
   let tooLong = false;
 
+  const shiftRun = new RegExp(
+    `\\b(${COUNT_WORD})\\s+(?:shifts?\\s+)?starting\\s+`,
+    "i",
+  ).exec(working);
+  if (shiftRun?.[1]) {
+    const count = countFrom(shiftRun[1]);
+    const after = working.slice(shiftRun.index + shiftRun[0].length);
+    const hit = count == null ? null : firstChrono(after, ctx);
+    if (count != null && count > MAX_SPAN_DAYS) {
+      tooLong = true;
+    } else if (count != null && hit) {
+      const start = startOfDay(hit.date);
+      dates.push(...Array.from({ length: count }, (_, index) => addDays(start, index)));
+      working = `${working.slice(0, shiftRun.index)} ${after.slice(hit.endIndex)}`;
+    }
+  }
+  if (tooLong) {
+    return { dates: [], text, error: `That range in "${text}" is longer than two months` };
+  }
+
   working = working.replace(
     new RegExp(
       `\\b(?:the\\s+|this\\s+)?next\\s+(?:a\\s+)?(${COUNT_WORD})(?:\\s+of)?\\s+(${COUNT_UNIT})\\b`,
@@ -705,7 +725,7 @@ function consumeWeekdays(
 const COUNT_WORD =
   "\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|couple";
 const COUNT_UNIT =
-  "weekends|weeks|weekdays|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays";
+  "weekends|weeks|weekdays|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|days";
 
 function countFrom(token: string): number | null {
   if (token.toLowerCase() === "couple") return 2;
@@ -739,6 +759,11 @@ function countedDates(
     return nextCalendarWeeks(ctx.ref, count, ctx.weekStartsOn);
   }
   if (unit === "weekdays") return nextWeekdays(ctx.ref, count);
+  if (unit === "days") {
+    if (count > MAX_SPAN_DAYS) return "too-long";
+    const start = startOfDay(ctx.ref);
+    return Array.from({ length: count }, (_, index) => addDays(start, index));
+  }
   const dow = weekdayIndex(unit.replace(/s$/, ""));
   if (dow == null) return [];
   return nextWeekdayOccurrences(ctx.ref, dow, count);
@@ -971,10 +996,35 @@ function splitClauses(input: string, phrases: string[]): ClausePiece[] {
         exception = bit.toLowerCase() !== "and also";
         continue;
       }
-      chunks.push(...splitCommaClauses(bit, phrases, exception));
+      chunks.push(...splitAndClauses(bit, phrases, exception));
     }
   }
   return chunks;
+}
+
+function splitAndClauses(line: string, phrases: string[], exception: boolean): ClausePiece[] {
+  const parts = line.split(/\s+and\s+/i);
+  const chunks: ClausePiece[] = [];
+  let current = parts[0] ?? "";
+  for (let index = 1; index < parts.length; index += 1) {
+    const part = parts[index] ?? "";
+    if (startsShiftClause(part, phrases)) {
+      chunks.push(...splitCommaClauses(current, phrases, exception));
+      current = part;
+    } else {
+      current = `${current} and ${part}`;
+    }
+  }
+  chunks.push(...splitCommaClauses(current, phrases, exception));
+  return chunks;
+}
+
+function startsShiftClause(text: string, phrases: string[]): boolean {
+  const head = text
+    .replace(/^(?:a|an|the|another)\s+/i, "")
+    .replace(new RegExp(`^(?:${COUNT_WORD})\\s+`, "i"), "");
+  const lower = head.toLowerCase();
+  return phrases.some((phrase) => lower === phrase || lower.startsWith(`${phrase} `));
 }
 
 function tidyClause(text: string): string {

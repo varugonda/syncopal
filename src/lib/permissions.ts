@@ -1,7 +1,19 @@
-import { users } from "@/lib/db/schema";
 import type { Profile, ShiftType } from "@/lib/types";
 
-export function mapUser(u: typeof users.$inferSelect): Profile {
+export function mapUser(u: {
+  id: string;
+  email: string;
+  displayName: string;
+  avatarUrl: string | null;
+  hospital: string | null;
+  unit: string | null;
+  inviteCode: string;
+  pushSubscription: unknown;
+  defaultShareGranularity: string;
+  defaultShiftTypeId: string | null;
+  weekStartsOn: string;
+  highContrast: boolean;
+}): Profile {
   return {
     id: u.id,
     display_name: u.displayName,

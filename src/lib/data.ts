@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, gte, inArray, lte, or } from "drizzle-orm";
+import { cache } from "react";
+import { and, asc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { addMonths, endOfMonth, format, startOfMonth, subMonths } from "date-fns";
+import { addDays, addMonths, endOfMonth, format, startOfMonth, subDays, subMonths } from "date-fns";
 import { db } from "@/lib/db";
 import {
   friendships,
@@ -30,19 +31,41 @@ import type {
 const requesterUsers = alias(users, "requester_users");
 const addresseeUsers = alias(users, "addressee_users");
 
-export async function getProfile(userId: string): Promise<Profile | null> {
-  const [row] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+export const getProfile = cache(async (userId: string): Promise<Profile | null> => {
+  const [row] = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      displayName: users.displayName,
+      avatarUrl: users.avatarUrl,
+      hospital: users.hospital,
+      unit: users.unit,
+      inviteCode: users.inviteCode,
+      pushSubscription: users.pushSubscription,
+      defaultShareGranularity: users.defaultShareGranularity,
+      defaultShiftTypeId: users.defaultShiftTypeId,
+      weekStartsOn: users.weekStartsOn,
+      highContrast: users.highContrast,
+      timezone: users.timezone,
+      googleCalendarId: users.googleCalendarId,
+      googleAccountEmail: users.googleAccountEmail,
+      googleSyncError: users.googleSyncError,
+      googleConnected: sql<boolean>`${users.googleRefreshToken} is not null`,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
   if (!row) return null;
   return {
     ...mapUser(row),
     timezone: row.timezone,
-    google_connected: Boolean(row.googleRefreshToken && row.googleCalendarId),
+    google_connected: Boolean(row.googleConnected && row.googleCalendarId),
     google_account_email: row.googleAccountEmail,
     google_sync_error: row.googleSyncError,
   };
-}
+});
 
-export async function getShiftTypes(userId: string): Promise<ShiftType[]> {
+export const getShiftTypes = cache(async (userId: string): Promise<ShiftType[]> => {
   const [rows, timePrefs, colorPrefs] = await Promise.all([
     db
       .select()
@@ -63,7 +86,7 @@ export async function getShiftTypes(userId: string): Promise<ShiftType[]> {
       default_end: timePref?.default_end ?? mapped.default_end,
     };
   });
-}
+});
 
 function mapJoinedShift(shift: typeof shifts.$inferSelect, type: typeof shiftTypes.$inferSelect): Shift {
   return {
@@ -93,28 +116,38 @@ export async function getShiftsForUsers(
   to: string,
 ): Promise<Shift[]> {
   if (userIds.length === 0) return [];
-  const rows = await db
-    .select({
-      shift: shifts,
-      type: shiftTypes,
-    })
-    .from(shifts)
-    .innerJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
-    .where(
-      and(
-        inArray(shifts.userId, userIds),
-        gte(shifts.date, from),
-        lte(shifts.date, to),
-      ),
-    )
-    .orderBy(shifts.date);
+  const [rows, colorRows] = await Promise.all([
+    db
+      .select({
+        shift: shifts,
+        type: shiftTypes,
+      })
+      .from(shifts)
+      .innerJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
+      .where(
+        and(
+          inArray(shifts.userId, userIds),
+          gte(shifts.date, from),
+          lte(shifts.date, to),
+        ),
+      )
+      .orderBy(shifts.date),
+    db
+      .select({
+        userId: shiftColorPrefs.userId,
+        shiftTypeId: shiftColorPrefs.shiftTypeId,
+        color: shiftColorPrefs.color,
+      })
+      .from(shiftColorPrefs)
+      .where(inArray(shiftColorPrefs.userId, userIds)),
+  ]);
 
   const colorPrefByUser = new Map<string, Record<string, string>>();
-  await Promise.all(
-    userIds.map(async (id) => {
-      colorPrefByUser.set(id, await getColorPrefs(id));
-    }),
-  );
+  for (const row of colorRows) {
+    const prefs = colorPrefByUser.get(row.userId) ?? {};
+    prefs[row.shiftTypeId] = row.color;
+    colorPrefByUser.set(row.userId, prefs);
+  }
 
   return rows.map(({ shift, type }) => {
     const mapped = mapJoinedShift(shift, type);
@@ -133,23 +166,30 @@ export function getMonthWindow(anchor = new Date()) {
   return { from, to };
 }
 
+/** Home only needs a small cushion around today plus the next couple of months. */
+export function getUpcomingWindow(anchor = new Date()) {
+  const from = format(subDays(anchor, 2), "yyyy-MM-dd");
+  const to = format(addDays(anchor, 62), "yyyy-MM-dd");
+  return { from, to };
+}
+
 /**
  * Month the schedule tab should open on:
  * - explicit `yyyy-MM` query when valid
  * - otherwise the current month
  */
-export async function getScheduleFocusMonth(
+export function getScheduleFocusMonth(
   userId: string,
   monthParam?: string | null,
   now = new Date(),
-): Promise<Date> {
+): Date {
   void userId;
   const fromParam = monthParam ? parseMonthKey(monthParam) : null;
   if (fromParam) return fromParam;
   return startOfMonth(now);
 }
 
-export async function getFriendshipsForUser(userId: string) {
+export const getFriendshipsForUser = cache(async (userId: string) => {
   const rows = await db
     .select({
       friendship: friendships,
@@ -174,7 +214,7 @@ export async function getFriendshipsForUser(userId: string) {
     requester: mapUser(row.requester),
     addressee: mapUser(row.addressee),
   }));
-}
+});
 
 export function acceptedFriendOptions(
   rows: Awaited<ReturnType<typeof getFriendshipsForUser>>,
@@ -230,7 +270,7 @@ export async function getGroupsForUser(userId: string) {
   }));
 }
 
-export async function getScheduleShares(ownerId: string): Promise<ScheduleShare[]> {
+export const getScheduleShares = cache(async (ownerId: string): Promise<ScheduleShare[]> => {
   const rows = await db
     .select()
     .from(scheduleShares)
@@ -242,9 +282,9 @@ export async function getScheduleShares(ownerId: string): Promise<ScheduleShare[
     group_id: r.groupId,
     granularity: r.granularity as ScheduleShare["granularity"],
   }));
-}
+});
 
-export async function getColorPrefs(userId: string): Promise<Record<string, string>> {
+export const getColorPrefs = cache(async (userId: string): Promise<Record<string, string>> => {
   const rows = await db
     .select()
     .from(shiftColorPrefs)
@@ -252,9 +292,9 @@ export async function getColorPrefs(userId: string): Promise<Record<string, stri
   const map: Record<string, string> = {};
   for (const r of rows) map[r.shiftTypeId] = r.color;
   return map;
-}
+});
 
-export async function getTimePrefs(
+export const getTimePrefs = cache(async function getTimePrefs(
   userId: string,
 ): Promise<Record<string, { default_start: string | null; default_end: string | null }>> {
   const rows = await db
@@ -269,7 +309,7 @@ export async function getTimePrefs(
     };
   }
   return map;
-}
+});
 
 export async function getComparePeopleForViewer(
   viewerId: string,
