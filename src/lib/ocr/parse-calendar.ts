@@ -28,6 +28,67 @@ function defaultHours(key: string): { start: string | null; end: string | null }
   return { start: "07:00", end: "19:00" };
 }
 
+function median(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)]!;
+}
+
+/**
+ * Typical week-row pitch from clustered chip rows.
+ * Empty weeks make some gaps ~2x, so use the smaller one-week steps.
+ */
+export function calendarRowPitch(rowCenters: number[]): number {
+  if (rowCenters.length < 2) return 0;
+  const gaps: number[] = [];
+  for (let i = 1; i < rowCenters.length; i++) {
+    gaps.push(rowCenters[i]! - rowCenters[i - 1]!);
+  }
+  const minGap = Math.min(...gaps);
+  const stepGaps = gaps.filter((gap) => gap <= minGap * 1.45);
+  return median(stepGaps.length > 0 ? stepGaps : gaps);
+}
+
+/**
+ * Insert synthetic centers for weeks that have no chips.
+ * A blank week otherwise collapses later rows upward.
+ */
+export function expandCalendarRowCenters(rowCenters: number[]): number[] {
+  if (rowCenters.length === 0) return [];
+  const pitch = calendarRowPitch(rowCenters);
+  if (pitch <= 0) return [...rowCenters];
+
+  const expanded = [rowCenters[0]!];
+  for (let i = 1; i < rowCenters.length; i++) {
+    const prev = rowCenters[i - 1]!;
+    const next = rowCenters[i]!;
+    const steps = Math.max(1, Math.round((next - prev) / pitch));
+    for (let step = 1; step < steps; step++) {
+      expanded.push(prev + ((next - prev) * step) / steps);
+    }
+    expanded.push(next);
+  }
+  return expanded;
+}
+
+function calendarRowsForMonth(
+  rowCenters: number[],
+  nRows: number,
+  leadingEmptyWeeks: number,
+): { rows: number[]; pitch: number } {
+  const expanded = expandCalendarRowCenters(rowCenters);
+  const pitch = calendarRowPitch(expanded.length >= 2 ? expanded : rowCenters);
+  const origin = (expanded[0] ?? rowCenters[0] ?? 0) - leadingEmptyWeeks * pitch;
+  const rows = Array.from({ length: nRows }, (_, i) => {
+    const expandedIndex = i - leadingEmptyWeeks;
+    if (expandedIndex >= 0 && expandedIndex < expanded.length) {
+      return expanded[expandedIndex]!;
+    }
+    return origin + i * pitch;
+  });
+  return { rows, pitch: pitch || 1 };
+}
+
 /** 1-D mean-shift style clustering for chip row/column centers. */
 function cluster1d(values: number[], tol: number): number[] {
   if (values.length === 0) return [];
@@ -428,11 +489,6 @@ function buildDaysFromClusters(
       ? (colCenters[colCenters.length - 1]! - colCenters[0]!) /
         (colCenters.length - 1)
       : canvasW / 7;
-  const gapY =
-    rowCenters.length > 1
-      ? (rowCenters[rowCenters.length - 1]! - rowCenters[0]!) /
-        (rowCenters.length - 1)
-      : canvasH / 5;
 
   // Align a full 7-column grid to the detected column centers
   let bestCols: number[] = [];
@@ -462,45 +518,58 @@ function buildDaysFromClusters(
   const firstDow = getDay(startOfMonth(new Date(year, monthIndex, 1)));
   const lead = (firstDow - weekStartsOn + 7) % 7;
   const nRows = Math.ceil((lead + daysInMonth) / 7);
-  const fullRows = Array.from({ length: nRows }, (_, i) => {
-    if (i < rowCenters.length) return rowCenters[i]!;
-    return rowCenters[0]! + i * gapY;
-  });
 
-  const nearestDay = (chip: Chip): number | null => {
-    let bestC = 0;
-    let bestCd = Number.POSITIVE_INFINITY;
-    let bestR = 0;
-    let bestRd = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < bestCols.length; i++) {
-      const d = Math.abs(chip.x - bestCols[i]!);
-      if (d < bestCd) {
-        bestCd = d;
-        bestC = i;
-      }
-    }
-    for (let i = 0; i < fullRows.length; i++) {
-      const d = Math.abs(chip.y - fullRows[i]!);
-      if (d < bestRd) {
-        bestRd = d;
-        bestR = i;
-      }
-    }
-    if (bestCd > gapX * 0.55 || bestRd > gapY * 0.55) return null;
-    return bestR * 7 + bestC - lead + 1;
-  };
+  // Empty weeks and the next month's visible rows both shift chip clusters.
+  // Rebuild a full week lattice, then try a couple of leading blank weeks.
+  let bestDays: ParsedOcrDay[] | null = null;
+  let bestScore = Number.NEGATIVE_INFINITY;
+  for (let leadingEmptyWeeks = 0; leadingEmptyWeeks <= 2; leadingEmptyWeeks++) {
+    const { rows: fullRows, pitch } = calendarRowsForMonth(
+      rowCenters,
+      nRows,
+      leadingEmptyWeeks,
+    );
+    const gapY = pitch;
 
-  // Solid blue day chips (selection rings already removed in findChips)
-  const dayFamily = new Map<number, DayHit>();
-  for (const chip of chips) {
-    const day = nearestDay(chip);
-    if (day == null || day < 1 || day > daysInMonth) continue;
-    assignChipToDay(dayFamily, day, chip);
+    const nearestDay = (chip: Chip): number | null => {
+      let bestC = 0;
+      let bestCd = Number.POSITIVE_INFINITY;
+      let bestR = 0;
+      let bestRd = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < bestCols.length; i++) {
+        const d = Math.abs(chip.x - bestCols[i]!);
+        if (d < bestCd) {
+          bestCd = d;
+          bestC = i;
+        }
+      }
+      for (let i = 0; i < fullRows.length; i++) {
+        const d = Math.abs(chip.y - fullRows[i]!);
+        if (d < bestRd) {
+          bestRd = d;
+          bestR = i;
+        }
+      }
+      if (bestCd > gapX * 0.55 || bestRd > gapY * 0.55) return null;
+      return bestR * 7 + bestC - lead + 1;
+    };
+
+    const dayFamily = new Map<number, DayHit>();
+    for (const chip of chips) {
+      const day = nearestDay(chip);
+      if (day == null || day < 1 || day > daysInMonth) continue;
+      assignChipToDay(dayFamily, day, chip);
+    }
+
+    const days = daysFromFamilyMap(dayFamily, year, monthIndex);
+    const score = scoreDayMap(dayFamily, chips, daysInMonth, nearestDay);
+    if (score > bestScore) {
+      bestScore = score;
+      bestDays = days;
+    }
   }
 
-  const days = daysFromFamilyMap(dayFamily, year, monthIndex);
-  const score = scoreDayMap(dayFamily, chips, daysInMonth, nearestDay);
-  return { days, score, weekStartsOn };
+  return { days: bestDays ?? [], score: bestScore, weekStartsOn };
 }
 
 function buildDaysFromChips(
