@@ -13,7 +13,7 @@ Everything under `src/beta/` is temporary for beta testing.
 
 | Id | Description |
 | --- | --- |
-| `ocr-misread-report` | Report control after schedule scan; stores screenshot + reporter name and push-notifies the developer (`/beta/ocr-reports`) |
+| `ocr-misread-report` | Report control after schedule scan; stores screenshot + reporter name and push-notifies the developer (`/dev/feedback`, also `/beta/ocr-reports`) |
 
 Do not put permanent product code in this folder.
 

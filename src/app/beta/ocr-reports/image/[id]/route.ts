@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { BETA_DEVELOPER_EMAIL } from "@/beta/config";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import { DEVELOPER_EMAIL } from "@/lib/developer";
 
 /**
  * BETA: serve a stored OCR misread screenshot to the developer only.
@@ -23,7 +24,8 @@ export async function GET(
     .where(eq(users.id, session.user.id))
     .limit(1);
 
-  if ((viewer?.email ?? "").toLowerCase() !== BETA_DEVELOPER_EMAIL) {
+  const email = (viewer?.email ?? "").toLowerCase();
+  if (email !== BETA_DEVELOPER_EMAIL && email !== DEVELOPER_EMAIL) {
     return new Response("Forbidden", { status: 403 });
   }
 

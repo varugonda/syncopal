@@ -119,8 +119,8 @@ export async function reportOcrMisreadAction(formData: FormData) {
   const subject = process.env.VAPID_SUBJECT ?? "mailto:hello@syncopals.app";
   const sub = developer?.pushSubscription as webpush.PushSubscription | null;
   const reportUrl = reportId
-    ? `/beta/ocr-reports?id=${reportId}`
-    : "/beta/ocr-reports";
+    ? `/dev/feedback?id=${reportId}`
+    : "/dev/feedback";
 
   if (developer && sub && publicKey && privateKey) {
     try {
